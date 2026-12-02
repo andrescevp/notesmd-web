@@ -1,0 +1,19 @@
+{
+  "mcp": {
+    "servers": {
+      "dh": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "--package=github:andrescevp/development-harness#v0.14.1",
+          "dev-harness-mcp"
+        ],
+        "protocol": "2026-07-28",
+        "timeout": {
+          "startup": 300000
+        }
+      }
+    }
+  }
+}

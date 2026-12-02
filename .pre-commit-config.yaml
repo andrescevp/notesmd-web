@@ -1,0 +1,34 @@
+# Fast local gate for notesmd-web. Full gates live in web/scripts/qa.sh.
+repos:
+  - repo: local
+    hooks:
+      - id: web-gofmt
+        name: gofmt (web)
+        entry: bash -c 'unformatted=$(gofmt -l web | grep -v "/ui/" || true); if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi'
+        language: system
+        files: ^web/.*\.go$
+        pass_filenames: false
+      - id: web-go-vet
+        name: go vet (web)
+        entry: bash -c 'cd web && go vet ./...'
+        language: system
+        files: ^web/.*\.go$
+        pass_filenames: false
+      - id: web-go-test
+        name: go test (web)
+        entry: bash -c 'cd web && go test ./...'
+        language: system
+        files: ^web/.*\.go$
+        pass_filenames: false
+      - id: web-biome
+        name: biome (ui)
+        entry: bash -c 'cd web/ui && pnpm exec biome check src'
+        language: system
+        files: ^web/ui/src/.*\.(ts|tsx|js|jsx|json|css)$
+        pass_filenames: false
+      - id: web-typecheck
+        name: tsc (ui)
+        entry: bash -c 'cd web/ui && pnpm run typecheck'
+        language: system
+        files: ^web/ui/(src/.*|.*\.(json|ts|tsx))$
+        pass_filenames: false

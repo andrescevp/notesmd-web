@@ -1,0 +1,9 @@
+# Architecture decision records
+
+| Date | ADR | Status |
+|---|---|---|
+| 2026-12-02 | [ADR-0001 — Web overlay on a pristine notesmd-cli fork](2026-12/2026-12-02-fork-overlay-web.md) | Accepted |
+
+An ADR is required for any decision that changes the repository boundary, the
+integration mechanism, the security model (bind address, write flag, guards) or
+the HTTP contract. Add it under `docs/adrs/<YYYY-MM>/` and link it here.

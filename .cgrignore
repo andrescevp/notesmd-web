@@ -1,0 +1,6 @@
+vendor/
+web/ui/node_modules/
+web/ui/dist/
+web/bin/
+docs/.vitepress/
+.git/

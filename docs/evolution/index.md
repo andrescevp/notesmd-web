@@ -1,0 +1,9 @@
+# Evolution log — notesmd-web
+
+Dated observations are appended here. They record what a session learned
+(decisions, commands that worked, gotchas) and link to the evidence.
+
+| Date | Note | Summary |
+|---|---|---|
+| 2026-12-02 | [bootstrap](observations/2026-12-02-1925-notesmd-web-bootstrap.md) | Fork overlay, exec adapter, CLI contract smoke test, harness install |
+| 2026-12-02 | [web MVP verified](observations/2026-12-02-1952-web-mvp-verified.md) | Go API + UI built and browser-verified; empty-default regression |
