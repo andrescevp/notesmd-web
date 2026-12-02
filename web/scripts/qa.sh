@@ -51,6 +51,7 @@ if [ "$mode" = "full" ]; then
   need osv-scanner
   step "ui build"
   (cd ui && pnpm run build)
+  touch ui/dist/.gitkeep
   step "govulncheck"
   govulncheck ./...
   step "osv-scanner"
