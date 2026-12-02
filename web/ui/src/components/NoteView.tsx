@@ -2,6 +2,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useNote } from "../api/hooks";
 import { formatBytes, formatDate } from "../lib/format";
+import { splitFrontmatter } from "../lib/frontmatter";
+import { FrontmatterPanel } from "./FrontmatterPanel";
 import { LoadingState, StateMessage } from "./StateMessage";
 
 export interface NoteViewProps {
@@ -33,6 +35,8 @@ export function NoteView({ vault, path }: NoteViewProps) {
   }
 
   const { name, path: notePath, content, size, modified } = note.data;
+  const frontmatter = splitFrontmatter(content);
+  const hasFrontmatter = frontmatter.data !== null && Object.keys(frontmatter.data).length > 0;
   const meta = [formatBytes(size), modified ? `Modified ${formatDate(modified)}` : ""].filter(
     Boolean,
   );
@@ -51,11 +55,22 @@ export function NoteView({ vault, path }: NoteViewProps) {
           ))}
         </p>
       </header>
-      {content.trim().length === 0 ? (
-        <p className="text-sm text-muted-foreground">This note is empty.</p>
+      {frontmatter.error ? (
+        <p
+          role="alert"
+          className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm leading-5 text-muted-foreground"
+        >
+          Frontmatter could not be parsed: {frontmatter.error}
+        </p>
+      ) : null}
+      {hasFrontmatter ? <FrontmatterPanel data={frontmatter.data ?? {}} /> : null}
+      {frontmatter.body.trim().length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {hasFrontmatter ? "This note has no body." : "This note is empty."}
+        </p>
       ) : (
         <div className="markdown-body">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{frontmatter.body}</ReactMarkdown>
         </div>
       )}
     </article>

@@ -122,6 +122,38 @@ describe("browsing", () => {
     expect(document.querySelector("article script")).toBeNull();
   });
 
+  it("renders frontmatter as a styled properties panel", async () => {
+    const content = "---\ntitle: Inbox\ntags: [inbox, demo]\n---\n\n# Body";
+
+    installFetch(({ url }) => {
+      if (url.pathname === "/api/health") {
+        return jsonResponse(HEALTH_WRITABLE);
+      }
+      if (url.pathname === "/api/vaults") {
+        return jsonResponse(VAULTS);
+      }
+      if (url.pathname === "/api/vaults/notes/tree") {
+        return jsonResponse(treeResponse(ROOT_ENTRIES));
+      }
+      if (url.pathname === "/api/vaults/notes/note") {
+        return jsonResponse(noteResponse("Inbox.md", content));
+      }
+      return errorResponse(404, "not_found", "unexpected request");
+    });
+
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Inbox.md" }));
+
+    const panel = await screen.findByTestId("frontmatter");
+    expect(within(panel).getByText("title")).toBeInTheDocument();
+    expect(within(panel).getByText("Inbox")).toBeInTheDocument();
+    expect(within(panel).getByText("inbox")).toBeInTheDocument();
+    expect(within(panel).getByText("demo")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Body" })).toBeInTheDocument();
+    expect(screen.queryByText("---")).not.toBeInTheDocument();
+  });
+
   it("searches the vault, pages the results and opens a match", async () => {
     const calls = installFetch(({ url }) => {
       if (url.pathname === "/api/health") {

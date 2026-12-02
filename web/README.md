@@ -93,6 +93,16 @@ Health check:
 curl -s http://127.0.0.1:8787/api/health | jq
 ```
 
+## UI
+
+- Notes with a YAML frontmatter block (`---` … `---` at the start) show a
+  **Properties** card above the markdown body: keys and values, with scalar
+  arrays such as `tags` rendered as chips. The block itself is not rendered in
+  the markdown.
+- Malformed frontmatter shows a warning and keeps the original note visible; it
+  never hides the body.
+- Markdown is rendered without raw HTML (`react-markdown` + `remark-gfm`).
+
 ## Tests and quality gate
 
 ```bash

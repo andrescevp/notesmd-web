@@ -116,6 +116,22 @@ private ops repository; no private IPs are recorded here):
   errors. No note was created against a real vault during the pass.
 - ufw: `8092/tcp` from the LAN range and on `tailscale0` (v4 + v6).
 
+## Frontmatter pass — 2026-12-02
+
+Fixture `Inbox.md` (`title: Inbox`, `tags: [inbox, demo]`) through the loopback
+build:
+
+- The **Properties** card renders the two keys; `tags` shows as two chips.
+- The `---` delimiters are not rendered in the markdown body.
+- Light and dark screenshots captured; no console errors.
+- Covered by 7 parser tests (`splitFrontmatter`) and the NoteView integration
+  test (16 Vitest tests total).
+
+| View | File |
+|---|---|
+| Frontmatter, light | [`screenshots/2026-12-02/frontmatter-light.png`](screenshots/2026-12-02/frontmatter-light.png) |
+| Frontmatter, dark | [`screenshots/2026-12-02/frontmatter-dark.png`](screenshots/2026-12-02/frontmatter-dark.png) |
+
 ## Selectors
 
 The UI uses `data-testid` attributes for stable browser checks. Final list is
@@ -127,6 +143,7 @@ filled after the first UI implementation; keep it in sync with the components.
 | `tree` | note tree container |
 | `tree-entry` | tree row (`data-path`, `data-entry-type`) |
 | `note-view` | markdown preview |
+| `frontmatter` | YAML properties panel |
 | `search-input` | search box |
 | `search-results` | result list |
 | `create-note-button` | open create dialog |

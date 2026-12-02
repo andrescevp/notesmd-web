@@ -233,7 +233,11 @@ Single page, three zones:
 1. Sidebar: vault selector, breadcrumb/tree navigation, "New note" and "Daily
    note" actions (disabled when writes are off).
 2. Main: note preview rendered with `react-markdown` + `remark-gfm` (raw HTML
-   is not enabled), or search results when the search box is active.
+   is not enabled), or search results when the search box is active. A YAML
+   frontmatter block at the start of the note is parsed with the `yaml` package
+   and shown as a **Properties** card above the body (scalar arrays such as
+   `tags` become chips; the block is removed from the markdown). Malformed YAML
+   shows a warning and keeps the raw note visible.
 3. Header: current vault, write-mode badge, light/dark toggle, refresh.
 
 State: TanStack Query v5. Keys `["vaults"]`, `["tree", vault, path]`,
