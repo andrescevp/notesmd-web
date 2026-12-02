@@ -47,6 +47,34 @@ all that is needed.
    - the theme toggle switches light/dark and survives a reload.
 5. Capture the selectors and any new flow in this file in the same change.
 
+## Reverse proxy (nginx)
+
+The deployed instance is reached through nginx on `:8092` (local Jetson CA),
+which proxies to `127.0.0.1:8787` and allows only the LAN/Tailscale ranges.
+Actual addresses live in the private ops repository; use placeholders here.
+
+```bash
+CA=/etc/ssl/jetson-ca/ca.crt
+curl --cacert "$CA" https://notes.example:8092/api/health
+
+# Trusted origin accepted: a missing vault must be 404, not 403.
+curl --cacert "$CA" -X POST https://notes.example:8092/api/vaults/missing/notes \
+  -H 'Content-Type: application/json' -H 'X-NotesMD-Web: 1' \
+  -H 'Origin: https://notes.example:8092' \
+  -d '{"name":"Probe","content":"x"}'
+
+# Untrusted origin rejected.
+curl --cacert "$CA" -X POST https://notes.example:8092/api/vaults/missing/notes \
+  -H 'Content-Type: application/json' -H 'X-NotesMD-Web: 1' \
+  -H 'Origin: https://evil.example' \
+  -d '{"name":"Probe","content":"x"}'
+```
+
+For a browser pass through nginx, either install the local CA in the browser
+profile or use a throwaway Playwright context with `ignoreHTTPSErrors: true`.
+Verify the vault selector, tree, note preview, search and the write dialog; a
+real write should only be performed against a non-production vault.
+
 ## Last pass — 2026-12-02
 
 Tool: Playwright 1.64 with the system Chrome 158, using the
@@ -72,6 +100,21 @@ Evidence:
 | Light, initial | [`screenshots/2026-12-02/light.png`](screenshots/2026-12-02/light.png) |
 | Dark, note + notice | [`screenshots/2026-12-02/dark.png`](screenshots/2026-12-02/dark.png) |
 | Mobile, empty state | [`screenshots/2026-12-02/mobile.png`](screenshots/2026-12-02/mobile.png) |
+
+## Last nginx pass — 2026-12-02
+
+Verified through nginx with the local CA (LAN and Tailscale addresses are in the
+private ops repository; no private IPs are recorded here):
+
+- `GET /api/health` returns `writeEnabled: true` and CLI v0.3.9 on both
+  addresses; the host-local loopback endpoint still works.
+- A trusted `Origin` POST to a missing vault returns `404 not_found` (the
+  origin guard accepted it); an untrusted `Origin` returns `403 blocked_request`;
+  a foreign `Host` returns `403 blocked_host`.
+- Headless Chrome through nginx loaded the SPA, listed the registered vaults,
+  rendered the tree and showed the "Writes enabled" badge with no console
+  errors. No note was created against a real vault during the pass.
+- ufw: `8092/tcp` from the LAN range and on `tailscale0` (v4 + v6).
 
 ## Selectors
 

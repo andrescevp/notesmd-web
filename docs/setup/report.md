@@ -75,6 +75,22 @@ clean isolated `CGR_HOME`, with the full repo and with `web/` only. The shared
 details and the safe retry procedure are in
 [`code-graph.md`](code-graph.md).
 
+## Deployment (2026-12-02)
+
+- **nginx**: TLS `:8092` with the local Jetson CA, ACL `192.168.1.0/24` +
+  `100.64.0.0/10`, proxy to `127.0.0.1:8787`, `Host`/`Origin` preserved.
+- **systemd**: `notesmd-web.service` as the vault owner, `--allow-write` and
+  exact `--trusted-origin` entries, `ProtectSystem=strict` + workspace
+  `ReadWritePaths`, memory/CPU caps, restart on failure.
+- **ufw**: `8092/tcp` allowed on the LAN interface for `192.168.1.0/24` and on
+  `tailscale0`; no public exposure.
+- **Access**: LAN and Tailscale only, **no authentication**; writes enabled by
+  explicit operator decision. Exact addresses/unit/vhost are recorded in the
+  private `jetson-nano-server` repository.
+- **Verification**: TLS health on both addresses, trusted-origin POST returns
+  404 for a missing vault (not 403), untrusted Origin returns 403, browser pass
+  through nginx, `systemctl status notesmd-web` active.
+
 ## Checklist
 
 - [x] Step 1: required system tools present (versions above)

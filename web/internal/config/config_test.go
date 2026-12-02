@@ -78,6 +78,29 @@ func TestParseAllowWriteEnvValues(t *testing.T) {
 	}
 }
 
+func TestParseTrustedOrigins(t *testing.T) {
+	cfg, err := Parse([]string{
+		"--trusted-origin", "https://notes.example:8092",
+		"--trusted-origin", "https://work.example:8092",
+	}, env(nil))
+	if err != nil {
+		t.Fatalf("Parse flags: %v", err)
+	}
+	if len(cfg.TrustedOrigins) != 2 {
+		t.Fatalf("TrustedOrigins = %v, want 2 entries", cfg.TrustedOrigins)
+	}
+
+	cfg, err = Parse(nil, env(map[string]string{
+		"NOTESMD_WEB_TRUSTED_ORIGINS": "https://a.example:8092, https://b.example:8092",
+	}))
+	if err != nil {
+		t.Fatalf("Parse env: %v", err)
+	}
+	if len(cfg.TrustedOrigins) != 2 || cfg.TrustedOrigins[0] != "https://a.example:8092" {
+		t.Fatalf("TrustedOrigins = %v", cfg.TrustedOrigins)
+	}
+}
+
 func TestParseRejectsInvalidInput(t *testing.T) {
 	cases := map[string]struct {
 		args []string

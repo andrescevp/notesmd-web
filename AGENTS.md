@@ -125,6 +125,10 @@ installed project-scoped under `.opencode/plugins/dev-harness-skills/`):
 - Host: Jetson Orin Nano, Ubuntu 22.04, `aarch64`, 8 GB unified RAM.
 - `notesmd-cli` v0.3.9 is installed at `/usr/local/bin/notesmd-cli` and has
   registered vaults; the web server reads that registry.
+- Deployed instance: `notesmd-web.service` on `127.0.0.1:8787`, behind nginx
+  TLS `:8092` (LAN/Tailscale ACL, local CA). Writes are enabled by operator
+  decision; there is no authentication. Exact addresses live in the private
+  `jetson-nano-server` ops repository.
 - Go 1.27.4 (`~/.local/go`), Node 24, pnpm 12, `staticcheck`, `govulncheck`,
   `pre-commit`, `osv-scanner`, `cgr`.
 - Keep two CPU cores free on builds (`CARGO_BUILD_JOBS`-style cap does not

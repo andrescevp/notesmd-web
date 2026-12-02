@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"mime"
 	"net"
 	"net/http"
@@ -31,22 +32,36 @@ func recoverPanics(next http.Handler) http.Handler {
 	})
 }
 
-// hostAllowed implements the DNS-rebinding guard: Host must be a loopback name
-// or the configured bind host.
-func hostAllowed(hostport, bindHost string) bool {
+// hostAllowed implements the DNS-rebinding guard: Host must be a loopback name,
+// the configured bind host, or the host of an explicitly trusted origin.
+func (s *Server) hostAllowed(hostport string) bool {
+	host := hostName(hostport)
+	if isLoopbackHost(host) {
+		return true
+	}
+	bindHost := strings.ToLower(strings.Trim(s.opts.BindHost, "[]"))
+	if host != "" && bindHost != "" && host == bindHost {
+		return true
+	}
+	_, ok := s.trustedHosts[host]
+	return ok
+}
+
+func hostName(hostport string) string {
 	host := hostport
 	if parsed, _, err := net.SplitHostPort(hostport); err == nil {
 		host = parsed
 	}
-	host = strings.ToLower(strings.Trim(host, "[]"))
-	switch host {
+	return strings.ToLower(strings.Trim(host, "[]"))
+}
+
+func isLoopbackHost(host string) bool {
+	switch strings.ToLower(strings.Trim(host, "[]")) {
 	case "localhost", "127.0.0.1", "::1":
 		return true
-	}
-	if host == "" || bindHost == "" {
+	default:
 		return false
 	}
-	return host == strings.ToLower(strings.Trim(bindHost, "[]"))
 }
 
 // writeGuard enforces the write opt-in and the anti-CSRF headers.
@@ -64,7 +79,7 @@ func (s *Server) writeGuard(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "blocked_request", "X-NotesMD-Web: 1 header is required")
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" && !isLoopbackOrigin(origin) {
+		if origin := r.Header.Get("Origin"); origin != "" && !s.originAllowed(origin) {
 			writeError(w, http.StatusForbidden, "blocked_request", "origin is not allowed")
 			return
 		}
@@ -90,10 +105,39 @@ func isLoopbackOrigin(raw string) bool {
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return false
 	}
-	switch parsed.Hostname() {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	default:
+	return isLoopbackHost(parsed.Hostname())
+}
+
+// originAllowed accepts loopback origins and exactly configured public origins.
+func (s *Server) originAllowed(raw string) bool {
+	origin, _, err := normalizeOrigin(raw)
+	if err != nil {
 		return false
 	}
+	if isLoopbackOrigin(origin) {
+		return true
+	}
+	_, ok := s.trustedOrigins[origin]
+	return ok
+}
+
+// normalizeOrigin validates scheme://host[:port] and returns the canonical
+// origin plus its host for the Host guard.
+func normalizeOrigin(raw string) (string, string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", "", err
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", "", fmt.Errorf("scheme must be http or https")
+	}
+	if parsed.Host == "" || parsed.User != nil {
+		return "", "", fmt.Errorf("origin must be scheme://host[:port]")
+	}
+	if (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", "", fmt.Errorf("origin must not include a path, query or fragment")
+	}
+	host := strings.ToLower(parsed.Host)
+	return scheme + "://" + host, strings.ToLower(parsed.Hostname()), nil
 }

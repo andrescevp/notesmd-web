@@ -22,15 +22,19 @@ touches the filesystem directly, behind a single path-confinement gate.
 |---|---|---|
 | Repository | `web/` (Go module `github.com/andrescevp/notesmd-web/web` + UI), additive harness files | upstream CLI tree: `cmd/`, `pkg/`, `vendor/`, root `go.mod`/`go.sum`, `main.go`, `Makefile`, `.github/` |
 | Process | one `notesmd-web` binary; children are short-lived `notesmd-cli` processes | editor and Obsidian apps, the user's shell |
-| Network | loopback HTTP, no authentication | LAN, Tailscale, internet — never |
+| Network | LAN/Tailscale → nginx TLS :8092 → loopback HTTP `127.0.0.1:8787`; no authentication | public internet, port-forwarding |
 | Data | read-only vault views; opt-in note creation | edit/delete/move/rename, sync, backlinks, graph |
 
 ## 2. System context
 
 ```mermaid
 flowchart LR
-  subgraph client["Client — same machine only"]
-    SPA["React SPA<br/>Vite build · TanStack Query"]
+  subgraph client["LAN / Tailscale client"]
+    SPA["Browser<br/>React SPA · TanStack Query"]
+  end
+
+  subgraph edge["nginx TLS :8092<br/>ACL LAN/Tailscale · local CA"]
+    NGX["reverse proxy"]
   end
 
   subgraph proc["notesmd-web — single Go binary · 127.0.0.1:8787"]
@@ -46,8 +50,8 @@ flowchart LR
     FS["Obsidian vault<br/>*.md · .obsidian/"]
   end
 
-  SPA -->|"GET /api/vaults, tree, note"| HTTP
-  SPA -->|"GET search · POST create, daily"| HTTP
+  SPA -->|"HTTPS"| NGX
+  NGX -->|"HTTP loopback<br/>Host/Origin preserved"| HTTP
   HTTP -->|"index.html + hashed assets"| EMB
   HTTP -->|"read path"| VLT
   HTTP -->|"exec path"| CLIAD
@@ -57,6 +61,12 @@ flowchart LR
   BIN -->|"search-content · create · daily"| FS
   BIN -->|"list-vaults · default vault"| REG
 ```
+
+In the deployed topology, clients never reach the Go listener directly: nginx
+terminates TLS on `:8092`, applies the LAN/Tailscale ACL, and proxies to
+`127.0.0.1:8787` with the original `Host`/`Origin`. The Go server trusts only
+the exact public origins passed with `--trusted-origin`; loopback remains
+implicitly trusted for local tools and the Vite dev server.
 
 Two distinct paths leave the HTTP layer:
 
@@ -155,8 +165,8 @@ is a follow-up (§10).
 
 | Boundary | Control | Lives in |
 |---|---|---|
-| Network exposure | default bind `127.0.0.1:8787`; no auth, no TLS — must stay loopback | config |
-| Request origin | `Host` allowlist (DNS-rebinding guard); `Origin` host must be loopback when present | httpapi middleware |
+| Network exposure | Go binds `127.0.0.1:8787`; nginx terminates TLS `:8092` with LAN/Tailscale ACL and ufw; no public internet | config + nginx |
+| Request origin | `Host` allowlist (DNS-rebinding guard) + exact trusted origins; loopback implicit | httpapi middleware |
 | CSRF | `X-NotesMD-Web: 1` + JSON content type force a preflight the server never grants | httpapi middleware |
 | Filesystem | vault-relative paths only; Clean + `EvalSymlinks` + `Rel` containment; symlinks skipped | vault |
 | Writes | opt-in `--allow-write` / `NOTESMD_WEB_ALLOW_WRITE=1`; default read-only | config + httpapi |
@@ -164,9 +174,10 @@ is a follow-up (§10).
 | Payload | note ≤ 2 MiB, tree ≤ 500 entries, `pageSize` ≤ 100 | vault/httpapi |
 | Rendering | markdown without raw HTML (`react-markdown` + `remark-gfm`); `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | httpapi + ui |
 
-The strongest assumption is **loopback**: the server has no identity model, so any change to
-the bind address or a reverse-proxy front end is an architecture change, not a config tweak.
-The threat model and the numbered security requirements (SR-1..SR-8) live in
+The strongest assumption is **the private network**: the server has no identity model, so the
+nginx ACL, the TLS endpoint and the loopback bind are the security boundary. Any change to the
+bind address, a new proxy, or a public DNS name is an architecture change, not a config tweak.
+The threat model and the numbered security requirements (SR-1..SR-9) live in
 [`docs/security/security-profile.md`](../security/security-profile.md); this table is the
 architecture view of the same boundaries.
 
@@ -183,8 +194,16 @@ architecture view of the same boundaries.
 - **Isolated demos/tests:** `web/scripts/demo.sh` copies the fixture vault into a temp dir and
   points `XDG_CONFIG_HOME` at a throwaway registry, so neither demos nor tests ever register the
   fixture in the user's real Obsidian config.
-- **Process lifetime:** foreground process, `SIGINT`/`SIGTERM` → 10 s graceful drain. No
-  systemd/launchd unit ships in the repo.
+- **Process lifetime:** the deployed instance runs as a systemd service
+  (`notesmd-web.service`) as the vault owner, with `HOME`/`XDG_CONFIG_HOME` set,
+  `ProtectSystem=strict`, a `ReadWritePaths` allowance for the workspace vaults,
+  and memory/CPU caps. `SIGINT`/`SIGTERM` → 10 s graceful drain.
+- **Reverse proxy:** nginx listens on `:8092` with the local CA, allows
+  `192.168.1.0/24` and `100.64.0.0/10`, denies everything else, and proxies to
+  `127.0.0.1:8787` preserving `Host`/`Origin`. ufw mirrors the ACL. The exact
+  addresses and certificate paths live in the private ops repository; the
+  public repo uses placeholders. The exposed instance enables writes by
+  explicit operator decision and has **no authentication**.
 - **Versions:** the web binary is `0.1.0`, versioned independently of upstream tags
   (`v0.3.x`). The tested baseline is CLI v0.3.9, which carries `search-content --format json
   --page --page-size`; older binaries are unsupported until proven otherwise, and `/api/health`
@@ -221,6 +240,11 @@ snapshot of the evidence, not a plan.
 - **Browser pass:** Playwright with system Chrome exercised tree navigation, note preview,
   search, create, daily note, light/dark and a 390 px mobile viewport with no console errors.
   Evidence and the recipe live in [`docs/testing/index.md`](../testing/index.md).
+- **Reverse proxy:** the Go server accepts exact `--trusted-origin` values for the public
+  nginx URLs while keeping the Host/Origin guards. nginx TLS `:8092` with LAN/Tailscale ACL
+  and matching ufw rules proxies to `127.0.0.1:8787`; verified with health, trusted/untrusted
+  Origin, foreign Host and a headless browser pass. Exact addresses live in the private ops
+  repository.
 - **Regression fixed during the pass:** the API returns `default: ""` when no default vault
   exists; the UI used `??` and treated the vault as unselected. `App.tsx` now falls back with
   `||` and a Vitest regression test covers the empty default.

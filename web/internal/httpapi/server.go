@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -16,19 +17,22 @@ const cliInfoTimeout = 3 * time.Second
 
 // Options wires the HTTP layer to its dependencies.
 type Options struct {
-	Version      string
-	CLIPath      string
-	BindHost     string
-	WriteEnabled bool
-	CLI          cli.Runner
-	Vaults       *vault.Service
-	Dist         fs.FS
+	Version        string
+	CLIPath        string
+	BindHost       string
+	WriteEnabled   bool
+	TrustedOrigins []string
+	CLI            cli.Runner
+	Vaults         *vault.Service
+	Dist           fs.FS
 }
 
 // Server holds the route table and dependencies.
 type Server struct {
-	opts Options
-	spa  *spaHandler
+	opts           Options
+	spa            *spaHandler
+	trustedHosts   map[string]struct{}
+	trustedOrigins map[string]struct{}
 }
 
 // New validates the dependencies and returns the root handler.
@@ -39,7 +43,22 @@ func New(opts Options) (http.Handler, error) {
 	if opts.Vaults == nil {
 		return nil, errors.New("httpapi: vault service is required")
 	}
-	s := &Server{opts: opts, spa: newSPA(opts.Dist)}
+	trustedHosts := make(map[string]struct{}, len(opts.TrustedOrigins))
+	trustedOrigins := make(map[string]struct{}, len(opts.TrustedOrigins))
+	for _, raw := range opts.TrustedOrigins {
+		origin, host, err := normalizeOrigin(raw)
+		if err != nil {
+			return nil, fmt.Errorf("httpapi: trusted origin %q: %w", raw, err)
+		}
+		trustedOrigins[origin] = struct{}{}
+		trustedHosts[host] = struct{}{}
+	}
+	s := &Server{
+		opts:           opts,
+		spa:            newSPA(opts.Dist),
+		trustedHosts:   trustedHosts,
+		trustedOrigins: trustedOrigins,
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -54,7 +73,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.Handle("/", s.spa)
 
 	gate := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isAPIPath(r.URL.Path) && !hostAllowed(r.Host, opts.BindHost) {
+		if isAPIPath(r.URL.Path) && !s.hostAllowed(r.Host) {
 			writeError(w, http.StatusForbidden, "blocked_host", "host is not allowed")
 			return
 		}

@@ -39,6 +39,50 @@ make ui-dev                # Vite on 5173, proxies /api
 | `--addr` | `NOTESMD_WEB_ADDR` | `127.0.0.1:8787` | listen address |
 | `--cli` | `NOTESMD_CLI_BIN` | `notesmd-cli` | CLI binary |
 | `--allow-write` | `NOTESMD_WEB_ALLOW_WRITE=1` | `false` | enable create/daily |
+| `--trusted-origin` | `NOTESMD_WEB_TRUSTED_ORIGINS` (comma-separated) | empty | exact public origin accepted behind a reverse proxy; repeatable |
+
+## Reverse proxy (nginx)
+
+The Go server must stay on loopback. Put nginx (or another TLS terminator) in
+front, restrict it to your LAN/Tailscale source ranges, and preserve the public
+`Host`/`Origin` so the guards can verify them:
+
+```nginx
+server {
+    listen 8092 ssl;
+    listen [::]:8092 ssl;
+    # include your TLS certificate/key or snippet here
+    allow 192.168.1.0/24;   # LAN
+    allow 100.64.0.0/10;    # Tailscale CGNAT
+    deny all;
+
+    client_max_body_size 1m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}
+```
+
+Start the server with one `--trusted-origin` per public URL (scheme, host and
+port must match the browser `Origin` exactly; no wildcards):
+
+```bash
+./bin/notesmd-web --allow-write \
+  --trusted-origin https://notes.example:8092 \
+  --trusted-origin https://notes.example.tailnet.example:8092
+```
+
+`Host` and `Origin` guards remain active; the trusted list only admits those
+exact origins. There is **no authentication** in v1: the nginx ACL and the
+loopback bind are the security boundary. The exposed instance is writable only
+because the operator opted in with `--allow-write`; remove it to serve read-only.
 
 ## API
 

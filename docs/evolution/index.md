@@ -7,3 +7,4 @@ Dated observations are appended here. They record what a session learned
 |---|---|---|
 | 2026-12-02 | [bootstrap](observations/2026-12-02-1925-notesmd-web-bootstrap.md) | Fork overlay, exec adapter, CLI contract smoke test, harness install |
 | 2026-12-02 | [web MVP verified](observations/2026-12-02-1952-web-mvp-verified.md) | Go API + UI built and browser-verified; empty-default regression |
+| 2026-12-02 | [nginx LAN/Tailscale](observations/2026-12-02-2109-notesmd-web-nginx.md) | Trusted origins, systemd, nginx TLS 8092, ufw; verified |

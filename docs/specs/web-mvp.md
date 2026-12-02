@@ -21,9 +21,11 @@ The web service is a thin Go API that:
 ## 2. Non-goals (v1)
 
 - Editing, moving, deleting or renaming notes.
-- Multi-user authentication, remote exposure, TLS termination.
+- Multi-user authentication; public-internet exposure.
 - Obsidian plugin APIs, live sync, graph view or backlinks.
 - Parsing or reimplementing the CLI configuration format.
+- TLS termination in-process: nginx is the TLS terminator for the deployed
+  LAN/Tailscale instance.
 
 ## 3. Repository rules
 
@@ -59,7 +61,13 @@ web/
 - Default address: `127.0.0.1:8787` (`--addr`, `NOTESMD_WEB_ADDR`).
 - CLI binary: `notesmd-cli` (`--cli`, `NOTESMD_CLI_BIN`).
 - Writes: disabled by default (`--allow-write`, `NOTESMD_WEB_ALLOW_WRITE=1`).
+- Trusted public origins for a reverse proxy: `--trusted-origin` (repeatable) or
+  `NOTESMD_WEB_TRUSTED_ORIGINS` (comma-separated). Exact `scheme://host[:port]`
+  only; no wildcards.
 - Read-only mode still serves the UI; create/daily endpoints return `403`.
+- When exposed through nginx, the Go server stays on `127.0.0.1`; nginx
+  terminates TLS and restricts source ranges. The public `Host` and `Origin`
+  are preserved and checked against the trusted list.
 - Graceful shutdown on `SIGINT`/`SIGTERM`, 10 s timeout.
 - Go 1.26+ (module baseline: `go 1.26.1`).
 
@@ -211,11 +219,12 @@ requires `--allow-write`.
 - `Content-Type: application/json` required.
 - `X-NotesMD-Web: 1` header required (forces a CORS preflight cross-origin,
   which the server never grants).
-- If `Origin` is present its host must be loopback (`localhost`,
-  `127.0.0.1`, `[::1]`, any port); non-loopback origins are rejected. This
-  allows the Vite dev server on `:5173` while still blocking cross-site writes.
-- Host must be `localhost`, `127.0.0.1`, `[::1]` or the configured bind host
-  (DNS-rebinding guard).
+- If `Origin` is present it must be loopback (`localhost`, `127.0.0.1`,
+  `[::1]`, any port) or exactly match a configured `--trusted-origin` /
+  `NOTESMD_WEB_TRUSTED_ORIGINS` entry. No wildcards, reflection or suffix
+  matching. This allows the Vite dev server on `:5173` and a TLS reverse proxy.
+- Host must be `localhost`, `127.0.0.1`, `[::1]`, the configured bind host, or
+  the host of a trusted origin (DNS-rebinding guard).
 
 ## 7. UI
 
@@ -236,7 +245,8 @@ borders, no shadows on content, Inter). Light and dark must both work.
 
 ## 8. Security
 
-- Loopback bind by default; no auth; never expose remotely.
+- The Go server binds loopback; nginx is the only external listener and applies
+  TLS + LAN/Tailscale ACLs. There is no authentication.
 - No shell interpolation: `exec.CommandContext` with argument arrays.
 - 10 s timeout per CLI call; stdout/stderr capped at 1 MiB; note read capped at
   2 MiB; create/daily content capped at 96 KiB (argv limit).

@@ -49,6 +49,8 @@ These rules extend `AGENTS.md` and bind every change under `web/`.
 ## Security
 
 - Loopback bind, read-only default, writes behind `--allow-write`.
+- Reverse proxy: only exact trusted origins (scheme + host + port), never a
+  wildcard, suffix match or reflected `Origin`; preserve `Host`/`Origin`.
 - No secrets in the repo, logs, tests or fixtures.
 - New endpoints update `docs/specs/web-mvp.md`, `docs/security/security-profile.md`
   and the tests in the same change.

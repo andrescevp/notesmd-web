@@ -22,6 +22,7 @@ const (
 	envAddr       = "NOTESMD_WEB_ADDR"
 	envCLIPath    = "NOTESMD_CLI_BIN"
 	envAllowWrite = "NOTESMD_WEB_ALLOW_WRITE"
+	envTrusted    = "NOTESMD_WEB_TRUSTED_ORIGINS"
 )
 
 // Config is the effective server configuration.
@@ -32,6 +33,9 @@ type Config struct {
 	CLIPath string
 	// AllowWrite enables the note creation and daily note endpoints.
 	AllowWrite bool
+	// TrustedOrigins are public origins (scheme://host[:port]) accepted by the
+	// Host and Origin guards when the server is behind a reverse proxy.
+	TrustedOrigins []string
 }
 
 // Parse reads environment defaults, then applies the given command line
@@ -55,12 +59,14 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 	if cliPath == "" {
 		cliPath = DefaultCLIPath
 	}
+	trustedOrigins := stringList(splitList(getenv(envTrusted)))
 
 	fs := flag.NewFlagSet("notesmd-web", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&addr, "addr", addr, "listen address (host:port)")
 	fs.StringVar(&cliPath, "cli", cliPath, "notesmd-cli binary")
 	fs.BoolVar(&allowWrite, "allow-write", allowWrite, "enable note creation and daily notes")
+	fs.Var(&trustedOrigins, "trusted-origin", "trusted public origin (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, fmt.Errorf("flags: %w", err)
 	}
@@ -76,7 +82,12 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("cli binary must not be empty")
 	}
 
-	return Config{Addr: addr, CLIPath: cliPath, AllowWrite: allowWrite}, nil
+	return Config{
+		Addr:           addr,
+		CLIPath:        cliPath,
+		AllowWrite:     allowWrite,
+		TrustedOrigins: []string(trustedOrigins),
+	}, nil
 }
 
 // Host returns the host part of the configured listen address without a port
@@ -98,4 +109,28 @@ func parseBoolEnv(raw string) (bool, error) {
 	default:
 		return false, fmt.Errorf("%s must be one of 1,0,true,false,yes,no,on,off (got %q)", envAllowWrite, raw)
 	}
+}
+
+// stringList is a repeatable flag value.
+type stringList []string
+
+func (l *stringList) String() string { return strings.Join(*l, ",") }
+
+func (l *stringList) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return errors.New("trusted origin must not be empty")
+	}
+	*l = append(*l, value)
+	return nil
+}
+
+func splitList(raw string) []string {
+	var values []string
+	for _, part := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	return values
 }

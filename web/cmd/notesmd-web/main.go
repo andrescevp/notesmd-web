@@ -34,6 +34,7 @@ Serve a local web UI for Obsidian vaults registered with notesmd-cli.
   --addr string     listen address (default 127.0.0.1:8787)
   --cli string      notesmd-cli binary (default "notesmd-cli")
   --allow-write     enable note creation and daily notes (default false)
+  --trusted-origin  public origin accepted behind a proxy (repeatable)
 `)
 }
 
@@ -52,13 +53,14 @@ func main() {
 
 	runner := cli.NewExecRunner(cfg.CLIPath)
 	handler, err := httpapi.New(httpapi.Options{
-		Version:      version,
-		CLIPath:      cfg.CLIPath,
-		BindHost:     cfg.Host(),
-		WriteEnabled: cfg.AllowWrite,
-		CLI:          runner,
-		Vaults:       vault.New(runner),
-		Dist:         webassets.DistFS,
+		Version:        version,
+		CLIPath:        cfg.CLIPath,
+		BindHost:       cfg.Host(),
+		WriteEnabled:   cfg.AllowWrite,
+		TrustedOrigins: cfg.TrustedOrigins,
+		CLI:            runner,
+		Vaults:         vault.New(runner),
+		Dist:           webassets.DistFS,
 	})
 	if err != nil {
 		log.Fatalf("notesmd-web: %v", err)
