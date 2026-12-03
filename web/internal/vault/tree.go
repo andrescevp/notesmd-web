@@ -20,6 +20,8 @@ const (
 	EntryDir EntryType = "dir"
 	// EntryNote is a Markdown note.
 	EntryNote EntryType = "note"
+	// EntryFile is any other regular, non-hidden file.
+	EntryFile EntryType = "file"
 )
 
 // Entry is one direct child of a directory.
@@ -38,9 +40,9 @@ type Tree struct {
 	Truncated bool
 }
 
-// Tree lists directories and .md notes directly under rel. Dotfiles, symlinks
-// and other file types are skipped. Directories sort first, then names
-// case-insensitively; the result is capped at MaxTreeEntries.
+// Tree lists directories, .md notes and other regular files directly under rel.
+// Dotfiles, symlinks and special files are skipped. Directories sort first, then
+// names case-insensitively; the result is capped at MaxTreeEntries.
 func (s *Service) Tree(ctx context.Context, vaultName, rel string) (Tree, error) {
 	v, err := s.Resolve(ctx, vaultName)
 	if err != nil {
@@ -75,10 +77,7 @@ func (s *Service) Tree(ctx context.Context, vaultName, rel string) (Tree, error)
 	entries := make([]Entry, 0, len(children))
 	for _, child := range children {
 		name := child.Name()
-		if strings.HasPrefix(name, ".") {
-			continue
-		}
-		if child.Type()&os.ModeSymlink != 0 {
+		if strings.HasPrefix(name, ".") || child.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 		entryPath := path.Join(clean, name)
@@ -86,20 +85,18 @@ func (s *Service) Tree(ctx context.Context, vaultName, rel string) (Tree, error)
 			entries = append(entries, Entry{Name: name, Path: entryPath, Type: EntryDir})
 			continue
 		}
-		if path.Ext(name) != ".md" {
-			continue
-		}
 		childInfo, err := child.Info()
-		if err != nil {
+		if err != nil || !childInfo.Mode().IsRegular() {
 			continue
 		}
-		if !childInfo.Mode().IsRegular() {
-			continue
+		entryType := EntryFile
+		if path.Ext(name) == ".md" {
+			entryType = EntryNote
 		}
 		entries = append(entries, Entry{
 			Name:     name,
 			Path:     entryPath,
-			Type:     EntryNote,
+			Type:     entryType,
 			Size:     childInfo.Size(),
 			Modified: childInfo.ModTime(),
 		})

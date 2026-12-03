@@ -177,7 +177,7 @@ describe("browsing", () => {
             hasMore: true,
             results: [
               {
-                file: "Inbox.md",
+                file: "Terms.md",
                 line: 4,
                 content: "the term here",
                 matchType: "content",
@@ -215,11 +215,16 @@ describe("browsing", () => {
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
 
     expect(await screen.findByRole("heading", { name: /results for/i })).toBeInTheDocument();
-    expect(await screen.findByText("the term here")).toBeInTheDocument();
+    const firstSnippet = await screen.findByTestId("search-snippet");
+    expect(firstSnippet).toHaveTextContent("the term here");
+    expect(within(firstSnippet).getByText("term").tagName).toBe("MARK");
+    const firstFile = screen.getByTestId("search-file");
+    expect(firstFile).toHaveTextContent("Terms.md");
+    expect(within(firstFile).getByText("Term").tagName).toBe("MARK");
     expect(screen.getByText("30 matches")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("second page term")).toBeInTheDocument();
+    expect(await screen.findByTestId("search-snippet")).toHaveTextContent("second page term");
 
     const searchCalls = calls.filter((call) => call.url.pathname.endsWith("/search"));
     expect(searchCalls.map((call) => call.url.searchParams.get("page"))).toEqual(["1", "2"]);

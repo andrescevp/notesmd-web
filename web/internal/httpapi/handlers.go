@@ -136,7 +136,7 @@ func (s *Server) handleTree(w http.ResponseWriter, r *http.Request) {
 	entries := make([]treeEntry, 0, len(tree.Entries))
 	for _, entry := range tree.Entries {
 		item := treeEntry{Name: entry.Name, Path: entry.Path, Type: string(entry.Type)}
-		if entry.Type == vault.EntryNote {
+		if entry.Type != vault.EntryDir {
 			size, modified := entry.Size, formatTimestamp(entry.Modified)
 			item.Size = &size
 			item.Modified = &modified

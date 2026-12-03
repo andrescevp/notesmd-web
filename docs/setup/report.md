@@ -91,6 +91,21 @@ details and the safe retry procedure are in
   404 for a missing vault (not 403), untrusted Origin returns 403, browser pass
   through nginx, `systemctl status notesmd-web` active.
 
+## Rich preview phase (2026-12-03)
+
+- Backend: tree attachments, raw file streaming (Range/HEAD, sandbox CSP), direct
+  atomic `PUT /note` (2 MiB, byte-exact), graph scan (2000/5000 caps) and wiki
+  resolve; 130 Go tests.
+- UI: `MarkdownView` (Mermaid/links/media/highlight), file viewers (PDF/HTML/
+  DOCX/XLSX/CSV/TXT/media), lazy `@uiw/react-md-editor`, neuron graph with
+  filters/search/accessible node list; 167 Vitest tests.
+- `make -C web qa-full` green; `katex` pinned to 0.18.10 via
+  `pnpm-workspace.yaml` to clear the Mermaid transitive advisory.
+- Browser pass: rich note, Mermaid, media, wiki links, highlight, HTML sandbox,
+  PDF/DOCX/XLSX/CSV/TXT, editor save, graph filters/`#graph`/node list.
+  Evidence in `docs/testing/screenshots/2026-12-03/`.
+- `cgr` remains blocked by its SQLite executor; see `code-graph.md`.
+
 ## Checklist
 
 - [x] Step 1: required system tools present (versions above)

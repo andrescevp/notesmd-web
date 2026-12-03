@@ -37,9 +37,12 @@ export function EmptyMain({ status, error, onRetry }: EmptyMainProps) {
   return (
     <div className="flex h-full items-center justify-center p-6">
       <div className="max-w-md text-center">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">Select a note</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">
+          Select a note or file
+        </h2>
         <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
-          Browse a folder in the vault tree, or search the vault to find a note.
+          Browse a folder in the vault tree to open a note or preview a document, image, media file,
+          or search the vault.
         </p>
       </div>
     </div>

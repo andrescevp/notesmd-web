@@ -34,18 +34,25 @@ byte-for-byte pristine so `upstream/main` can be merged at any time.
 ```
 web/
 ├── cmd/notesmd-web/       # binary entrypoint
-├── internal/cli/          # notesmd-cli exec adapter (ports + fake for tests)
-├── internal/vault/        # registry guard, path safety, tree, note reads
-├── internal/httpapi/      # routes, handlers, middleware, embedded SPA
+├── internal/cli/          # notesmd-cli exec adapter (search/create/daily)
+├── internal/vault/        # registry guard, confinement, tree/file/note, graph, resolve
+├── internal/httpapi/      # routes, file streaming, update, graph, SPA
 ├── internal/config/       # flags/env
 ├── testdata/vault/        # fixture vault (notes, folders, .obsidian/)
+├── testdata/assets/       # HTML/CSV/TXT/PNG/MP3/MP4/PDF/DOCX/XLSX fixtures
 ├── ui/                    # React 19, Vite, Tailwind 4, TanStack Query
 └── scripts/qa.sh          # fast/full gate
 ```
 
-The HTTP contract is [`docs/specs/web-mvp.md`](docs/specs/web-mvp.md).
+The HTTP contracts are [`docs/specs/web-mvp.md`](docs/specs/web-mvp.md) and
+[`docs/specs/web-rich-preview.md`](docs/specs/web-rich-preview.md).
 Architecture and decisions: [`docs/architecture/index.md`](docs/architecture/index.md)
 and [`docs/adrs/`](docs/adrs/).
+
+Key UI boundaries: `MarkdownView` (GFM/Mermaid/wiki/media), `FileView`
+(PDF/HTML/DOCX/XLSX/CSV/media), `NoteEditor` (lazy `@uiw/react-md-editor`) and
+`GraphView`/`GraphCanvas` (lazy force graph). Raw HTML/SVG/XML files are served
+with a sandbox CSP; markdown raw HTML stays disabled.
 
 ## Commands
 

@@ -1,8 +1,8 @@
 # Security profile — notesmd-web
 
-Status: initial profile (v1 MVP).
+Status: rich-preview phase (v2).
 Owner: andrescevp.
-Last reviewed: 2026-12-02.
+Last reviewed: 2026-12-03.
 
 ## 1. System and scope
 
@@ -11,10 +11,12 @@ serves an embedded React SPA and exposes a JSON API. The binary always binds
 loopback; in the deployed setup nginx terminates TLS on port 8092, restricts
 source ranges to the LAN and Tailscale, and proxies to `127.0.0.1:8787`.
 
-The binary reads vault trees and notes directly and executes `notesmd-cli` for
-search and writes. The exposed instance has **writes enabled** by explicit
-operator decision (`--allow-write`) and **no authentication**; the nginx ACL,
-TLS and the loopback bind are the security boundary.
+The binary reads vault trees and notes, streams any confined vault file for
+preview, updates existing Markdown notes atomically, builds a bounded link graph,
+and executes `notesmd-cli` for search, create and daily notes. The exposed
+instance has **writes enabled** by explicit operator decision (`--allow-write`)
+and **no authentication**; the nginx ACL, TLS and the loopback bind are the
+security boundary.
 
 In scope: the nginx TLS reverse proxy and ACL, the Go server, the React UI, the
 exec boundary to `notesmd-cli`, the vault filesystem boundary, and the
@@ -28,6 +30,8 @@ system, and public-internet exposure (LAN/Tailscale only).
 | Asset | Sensitivity | Where it lives |
 |---|---|---|
 | Note contents | High (personal/private) | Vault filesystem, API responses, browser DOM |
+| Attachments and documents | High (personal/private) | Vault filesystem, raw file stream, client parsers |
+| Link graph | Medium | Backend scan, JSON API, canvas |
 | Vault paths and names | Medium | CLI registry, API responses, logs |
 | CLI binary and command surface | High (executed) | `/usr/local/bin/notesmd-cli` |
 | Web bundle and API | Medium | Embedded in the binary |
@@ -39,9 +43,11 @@ system, and public-internet exposure (LAN/Tailscale only).
    Tailscale `100.64.0.0/10`; ufw mirrors the ACL).
 2. **nginx → Go API** (HTTP on `127.0.0.1:8787`, `Host`/`Origin` preserved).
 3. **Go API → notesmd-cli** (`os/exec`, argument arrays, 10 s timeout).
-4. **Go API → vault filesystem** (path-confined reads; writes only through the
-   CLI and only with `--allow-write`).
-5. **Build → binary** (Vite bundle embedded with `go:embed`).
+4. **Go API → vault filesystem** (path-confined reads, raw file streaming and
+   confined atomic note updates; symlinks/dot segments refused).
+5. **Browser → client-side document parsers** (DOCX/XLSX/CSV in the tab;
+   DOMPurify for generated HTML).
+6. **Build → binary** (Vite bundle embedded with `go:embed`).
 
 ## 4. Threat model (STRIDE, abbreviated)
 
@@ -50,10 +56,11 @@ system, and public-internet exposure (LAN/Tailscale only).
 | Spoofing | Any LAN/Tailscale client reaching nginx, or any local process | nginx ACL + ufw; Go loopback bind; trusted `Host`/`Origin` list; no wildcard origins |
 | Tampering | Cross-site POST to create notes | Writes require `X-NotesMD-Web: 1` + JSON content type; `Origin` must be loopback or exactly trusted; writes enabled only by explicit `--allow-write` |
 | Repudiation | No audit trail | Structured request logs (method, path, status); no note content in logs |
-| Information disclosure | Path traversal, symlink escape, DNS rebinding | `EvalSymlinks` + `filepath.Rel` confinement; symlinks skipped; Host allowlist; `.md` only |
-| Denial of service | Huge note/vault/search, slow CLI | 2 MiB note cap, 96 KiB write content, 1 MiB CLI output cap, 500-entry tree cap, 10 s CLI timeout, 100-result search cap |
-| Elevation of privilege | Command injection via note name/content | No shell; `exec.CommandContext` with argument arrays; `--` separator; CLI validates paths |
-| XSS | Markdown with raw HTML | `react-markdown` without `rehype-raw`; CSP-friendly build; React escapes text |
+| Information disclosure | Path traversal, symlink escape, DNS rebinding | `EvalSymlinks` + `filepath.Rel` confinement; symlinks/dot segments refused; Host allowlist; file types served with explicit content type |
+| Denial of service | Huge note/vault/search, slow CLI, giant graph | 2 MiB note/edit cap, 96 KiB create/daily, 1 MiB CLI output, 500-entry tree, 2000 nodes/5000 links graph, 10 s CLI timeout, 100-result search |
+| Elevation of privilege | Command injection via note name/content | No shell; `exec.CommandContext` with argument arrays; `--` separator; CLI validates paths; edits use confined atomic writes |
+| XSS | Markdown raw HTML, malicious HTML/SVG/XML, DOCX/XLSX conversion | `react-markdown` without raw HTML; editor preview skips raw HTML; HTML/XHTML/XML/SVG file responses get CSP `sandbox` + sandboxed iframe; DOMPurify on client conversion; no `dangerouslySetInnerHTML` for user text |
+| Malicious document parsing | Huge/complex DOCX/XLSX/CSV in the tab | Lazy parsers, 50 MiB conversion guard, row/column caps, DOMPurify; unsupported/failed files fall back to download |
 | Supply chain | Malicious dependency or binary | Go stdlib-only server; lockfile for UI; `osv-scanner`, `govulncheck` in `qa-full`; `v0.14.1` harness pinned |
 
 ## 5. Security requirements (v1)
@@ -76,6 +83,17 @@ system, and public-internet exposure (LAN/Tailscale only).
 - **SR-8** No secrets in the repository; the CLI registry is read at runtime.
 - **SR-9** The reverse proxy must preserve the public `Host`/`Origin`; the
   trusted-origin list is exact and is updated when a hostname/port changes.
+- **SR-10** Raw file streaming is path-confined; `text/html`,
+  `application/xhtml+xml`, `image/svg+xml` and any `+xml` get
+  `Content-Security-Policy: sandbox`; `X-Frame-Options` is removed only for a
+  successful file payload so PDF/HTML iframes work. Error responses keep `DENY`.
+- **SR-11** `PUT /note` updates only an existing `.md` regular file, with a
+  confined temp-file + fsync + rename, original mode, 2 MiB content / 4 MiB body
+  caps. It bypasses CLI normalization intentionally and must preserve bytes.
+- **SR-12** Graph scans are bounded (2 MiB per file, 2000 nodes, 5000 links),
+  context-aware and skip unreadable directories.
+- **SR-13** Client-side document conversion is lazy, guarded at 50 MiB, capped in
+  rows/columns, and sanitized with DOMPurify; unsupported files use download.
 
 ## 6. Verification
 
@@ -83,6 +101,13 @@ system, and public-internet exposure (LAN/Tailscale only).
 - `make -C web qa-full` (adds `govulncheck`, `osv-scanner`, production build).
 - Manual negative checks: `..` path, absolute path, symlink, writes disabled,
   missing CSRF header, foreign Host header, foreign Origin.
+- File/preview checks: `.xhtml`/`.xml`/`.svg` carry `CSP: sandbox`; a successful
+  PDF/HTML file response has no `X-Frame-Options`; error responses keep `DENY`;
+  Range/HEAD work; DOCX/XLSX/CSV conversion is sanitized and capped.
+- Edit checks: literal `\n`/`\\`/`\t` survive a save; atomic temp files are
+  cleaned; 2 MiB accepted / +1 rejected; missing/non-`.md`/symlink paths refused.
+- Graph checks: 2000/5000 caps, `truncated`, unresolved links dropped, code
+  fences ignored, unreadable directories skipped.
 - Reverse-proxy checks: `curl --cacert <ca> https://<host>:8092/api/health`,
   a trusted `Origin` POST (expects 404 for a missing vault, not 403), an
   untrusted `Origin` (403), and a source outside the nginx ACL (connection is
@@ -106,5 +131,17 @@ system, and public-internet exposure (LAN/Tailscale only).
   do anything the service user can. Verify its origin.
 - **Local processes.** Any local process that can reach `127.0.0.1:8787` can
   read registered vaults; the OS account boundary is the control.
+- **Client-side document parsing.** DOCX/XLSX/CSV are parsed in the browser.
+  A malicious or huge file can stall a tab or produce imperfect layout; the
+  50 MiB guard, caps, lazy loading and DOMPurify bound it, and unsupported files
+  fall back to download.
+- **Mermaid trust.** Diagram SVG is generated by Mermaid with
+  `securityLevel: "strict"` and inserted after sanitization; a Mermaid
+  vulnerability would affect note rendering until upgraded.
+- **Graph best effort.** Aliases, embeds and unresolved links are simplified;
+  the node/link caps are surfaced as `truncated`, so the view must not imply a
+  complete graph when capped.
+- **Larger edit surface.** Editing accepts 2 MiB and writes directly; the atomic
+  write, byte-preservation and 2 MiB boundary are tested as security controls.
 - **No rate limiting.** Timeouts, body caps and the ACL bound abuse; a
   rate-limit layer is a follow-up if the exposure grows.

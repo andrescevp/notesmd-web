@@ -95,13 +95,25 @@ curl -s http://127.0.0.1:8787/api/health | jq
 
 ## UI
 
-- Notes with a YAML frontmatter block (`---` … `---` at the start) show a
-  **Properties** card above the markdown body: keys and values, with scalar
-  arrays such as `tags` rendered as chips. The block itself is not rendered in
-  the markdown.
-- Malformed frontmatter shows a warning and keeps the original note visible; it
-  never hides the body.
-- Markdown is rendered without raw HTML (`react-markdown` + `remark-gfm`).
+- **Notes:** YAML frontmatter is shown as a **Properties** card; Markdown is
+  rendered with GFM, Mermaid diagrams, wiki links `[[Note|alias]]`, relative
+  `.md` links, images and `![[video/audio]]` embeds. Raw markdown HTML stays
+  disabled.
+- **Files:** the tree lists directories, notes and attachments. PDF uses the
+  browser viewer, HTML/XHTML/XML use a sandboxed iframe, DOCX uses
+  `mammoth` + DOMPurify, XLSX uses `read-excel-file`, CSV/TSV uses `papaparse`,
+  and images/video/audio/text use native previews. Legacy `.doc`/`.xls` and
+  unsupported types fall back to download.
+- **Search:** result snippets and file names highlight the query with `<mark>`.
+- **Editor:** notes get an **Edit** action when writes are enabled; the full raw
+  content (frontmatter included) is edited with lazy `@uiw/react-md-editor` and
+  saved through `PUT /note` (2 MiB cap, atomic write, `\n`/`\\` preserved).
+- **Graph:** a lazy `react-force-graph-2d` view renders the link graph as a dark
+  neuron field (glowing soma, synapse links, particles) with text/folder/tag/
+  orphan filters, search highlighting and an accessible node list.
+
+The UI contract is in [`../docs/specs/web-rich-preview.md`](../docs/specs/web-rich-preview.md)
+and the architecture in [`../docs/architecture/index.md`](../docs/architecture/index.md).
 
 ## Tests and quality gate
 
