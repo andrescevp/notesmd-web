@@ -112,7 +112,7 @@ registry and the default vault takes two execs. Errors use one envelope,
 | Embedded UI | `web/embed.go`, `web/ui` | `//go:embed all:ui/dist`; React 19 + Vite + Tailwind 4 + TanStack Query v5 |
 | URL layer | `web/ui/src/lib/routes.ts`, `use-route-navigation.ts` | canonical routes, encoding, back/forward, redirects |
 | Markdown UI | `web/ui/src/components/Markdown*` | GFM, Mermaid, wiki/relative links, image/video/audio, highlight |
-| File UI | `web/ui/src/components/FileView*` | PDF/HTML/DOCX/XLSX/CSV/text/media previews and download fallback |
+| File UI | `web/ui/src/components/previews/*` | syntax-highlighted code/data, HTML Preview/Source, unified CSV/TSV/XLSX table viewer, DOCX/PDF/media, width + overflow |
 | Editor UI | `web/ui/src/components/NoteEditor` | lazy `@uiw/react-md-editor`, 2 MiB, atomic PUT |
 | Graph UI | `web/ui/src/components/Graph*`, `lib/brain-scene.ts` | 3D radiography brain (lazy Three.js), filters/search, accessible node list, 2D fallback |
 
@@ -272,7 +272,7 @@ snapshot of the evidence, not a plan.
   endpoints from §3 exist. `gofmt`, `go vet`, `go test ./...` (including the real-CLI
   integration test) and `staticcheck ./...` pass.
 - **UI:** React 19 + Vite 8 + Tailwind 4 + TanStack Query v5 under `web/ui`; `pnpm run qa`
-  passes (Biome, `tsc -b`, **249 Vitest tests**) and `pnpm run build` emits `web/ui/dist`.
+  passes (Biome, `tsc -b`, **281 Vitest tests**) and `pnpm run build` emits `web/ui/dist`.
   Mermaid, the editor, the force graph and document converters are lazy chunks.
 - **Rich previews:** Mermaid, wiki/relative links, image/video/audio embeds, PDF/HTML/DOCX/
   XLSX/CSV/TXT viewers, search highlighting, direct Markdown editing and the neuron graph
@@ -283,6 +283,9 @@ snapshot of the evidence, not a plan.
 - **3D graph:** lazy `react-force-graph-3d` radiography brain (procedural shell, neuron
   sprites, synapse links/particles) with a persisted 3D/2D toggle, error-boundary fallback,
   filters/search/#tag, accessible node list and reduced-motion support.
+- **File previews:** lazy highlight.js code/data grammars (JSON/YAML/XML/TOML/JS/TS/Go/…),
+  HTML Source tab, CSV/TSV sharing the XLSX sheet/table viewer, persisted Narrow/Wide/Full
+  width and horizontally scrolling tables.
 - **Binary:** `make -C web build` produces `web/bin/notesmd-web` with the UI embedded;
   `--help` prints usage and the server starts on `127.0.0.1:8787`.
 - **Live API smoke:** health, vaults, tree (notes/files), note, raw file/range, search,

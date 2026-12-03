@@ -134,19 +134,24 @@ Selecting a `type: "file"` tree entry opens `FileView`:
 | video (mp4/webm/ogv/mov/m4v) | `<video controls>` |
 | audio (mp3/wav/ogg/oga/m4a/flac/aac/opus) | `<audio controls>` |
 | pdf | `<iframe>` to the raw file, full-height |
-| html/htm | sandboxed `<iframe>` (no scripts) |
+| html/htm | sandboxed `<iframe>` (no scripts) **or Source** tab with highlighted markup |
+| code/data (json/jsonc/yaml/yml/xml/toml/ini/js/jsx/ts/tsx/go/py/sh/css/sql/rs/java/c/cpp/php/rb/diff/env/Dockerfile) | `CodePreview` with lazy highlight.js grammar + language badge, 200k-char display cap |
 | docx | lazy `mammoth` → sanitized HTML; legacy `.doc` is download-only |
 | xlsx | lazy `read-excel-file` → sheet selector + React table; legacy `.xls` is download-only |
-| csv/tsv | lazy `papaparse` → React table |
-| txt/log/json/yaml/yml | text `<pre>` (JSON pretty-printed), 50 MiB Content-Length guard |
+| csv/tsv | the **same** `SpreadsheetPreview` as xlsx: papaparse → sheet list → same sheet viewer/DataTable |
+| txt/log | plain-text `CodePreview` (no grammar) |
 | other | metadata + download/open button |
 
-- Header: name, path, size, modified, download link. Files opened from markdown
-  links fetch metadata with a HEAD request when the tree entry has none.
+- Header: name, path, size, modified, download link and a persisted
+  **Width** selector (Narrow/Wide/Full, `notesmd-file-width`). Files opened from
+  markdown links fetch metadata with a HEAD request when the tree entry has none.
+- Tables keep content width (`w-max min-w-full`, nowrap cells) inside a
+  scrollable `70vh` container, so wide CSV/TSV/XLSX sheets scroll horizontally
+  instead of compressing columns.
 - Size guard for all client-side conversion/text reading (50 MiB, checked via
-  `Content-Length`/entry size; DOCX/XLSX/text → download only when larger).
-- No raw HTML injection: DOMPurify sanitizes DOCX/XLSX HTML, and docx/xlsx
-  tables are rendered as React nodes where practical.
+  `Content-Length`/entry size; converters/text → download only when larger).
+- No raw HTML injection: highlight.js escapes source before emitting token
+  spans; DOMPurify sanitizes DOCX/XLSX HTML; tables are React nodes.
 
 ### 3.3 Search highlight
 

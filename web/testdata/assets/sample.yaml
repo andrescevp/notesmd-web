@@ -1,0 +1,9 @@
+name: notesmd-web
+version: 0.1.0
+features:
+  - preview
+  - editor
+  - graph
+limits:
+  contentBytes: 98304
+  editBytes: 2097152

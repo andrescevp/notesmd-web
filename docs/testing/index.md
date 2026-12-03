@@ -192,6 +192,25 @@ Final Playwright pass with WebGL (SwiftShader) on a throwaway vault:
 
 Screenshot: [`screenshots/2026-12-03/graph-3d.png`](screenshots/2026-12-03/graph-3d.png).
 
+## Code/table pass — 2026-12-03
+
+Playwright on the throwaway vault + code fixtures:
+
+- JSON, YAML, XML, TypeScript and CSS render highlighted tokens with the right
+  language badge; HTML switches **Preview** (sandboxed frame) / **Source**
+  (highlighted markup).
+- CSV, TSV and XLSX all use the same sheet/table viewer.
+- Width selector persists (`narrow` after reload) and **Full** switches the
+  container to `max-w-none`.
+- A 28-column `wide.csv` scrolls horizontally (`scrollWidth > clientWidth`) and
+  the table keeps `w-max min-w-full` instead of compressing columns.
+- Only the expected sandboxed-script console message was emitted.
+
+| View | File |
+|---|---|
+| JSON highlighting, Full width | [`screenshots/2026-12-03/code-json.png`](screenshots/2026-12-03/code-json.png) |
+| Wide table with horizontal overflow | [`screenshots/2026-12-03/code-wide-table.png`](screenshots/2026-12-03/code-wide-table.png) |
+
 ## Selectors
 
 The UI uses `data-testid` attributes for stable browser checks. Final list is
@@ -219,8 +238,14 @@ filled after the first UI implementation; keep it in sync with the components.
 | `note-editor` | Markdown editor |
 | `file-view` | raw file preview container |
 | `file-preview` | rendered file body |
+| `file-width` | Narrow/Wide/Full selector |
 | `file-download` | file download action |
-| `text-preview` | text/JSON preview |
+| `code-preview` | syntax-highlighted code/data preview |
+| `code-language` | highlighted language badge |
+| `html-preview` | HTML Preview/Source tabs |
+| `spreadsheet-preview` | CSV/TSV/XLSX sheet viewer |
+| `data-table` | scrollable capped table |
+| `text-preview` | plain-text preview |
 | `graph-view` | neuron graph view |
 | `graph-mode` | 3D/2D renderer badge |
 | `graph-mode-toggle` | force 3D or 2D |
