@@ -8,7 +8,9 @@ export interface DataTableProps {
 
 /**
  * Renders parsed sheet rows as React nodes (never HTML). The first row is
- * treated as a header when the sheet has more than one row.
+ * treated as a header when the sheet has more than one row. Cells keep their
+ * content width and the container scrolls, so wide sheets stay readable
+ * instead of collapsing into unreadable columns.
  */
 export function DataTable({ rows, label }: DataTableProps) {
   const table = capTable(rows);
@@ -25,8 +27,11 @@ export function DataTable({ rows, label }: DataTableProps) {
 
   return (
     <div className="space-y-2">
-      <div className="max-h-[70vh] overflow-auto rounded-md border border-border">
-        <table className="w-full border-collapse text-sm" aria-label={label}>
+      <div
+        data-testid="data-table"
+        className="max-h-[70vh] overflow-auto rounded-md border border-border"
+      >
+        <table className="w-max min-w-full border-collapse text-sm" aria-label={label}>
           <tbody>
             {table.rows.map((row, rowIndex) => (
               <tr
@@ -38,12 +43,15 @@ export function DataTable({ rows, label }: DataTableProps) {
                     <th
                       key={columnIndex}
                       scope="col"
-                      className="border border-border px-2 py-1 text-left align-top"
+                      className="whitespace-nowrap border border-border px-2 py-1 text-left align-top"
                     >
                       {cell}
                     </th>
                   ) : (
-                    <td key={columnIndex} className="border border-border px-2 py-1 align-top">
+                    <td
+                      key={columnIndex}
+                      className="whitespace-nowrap border border-border px-2 py-1 align-top"
+                    >
                       {cell}
                     </td>
                   ),

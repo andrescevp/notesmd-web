@@ -16,15 +16,22 @@ describe("fileKindFromPath", () => {
     expect(fileKindFromPath("reports/legacy.xls")).toBe("spreadsheet-legacy");
   });
 
-  it("maps pdf, html, csv and text files", () => {
+  it("maps pdf, html and spreadsheet files", () => {
     expect(fileKindFromPath("docs/contract.pdf")).toBe("pdf");
     expect(fileKindFromPath("exports/page.html")).toBe("html");
     expect(fileKindFromPath("exports/page.htm")).toBe("html");
     expect(fileKindFromPath("exports/data.csv")).toBe("csv");
     expect(fileKindFromPath("exports/data.tsv")).toBe("csv");
-    expect(fileKindFromPath("logs/app.log")).toBe("text");
-    expect(fileKindFromPath("config/settings.yaml")).toBe("text");
-    expect(fileKindFromPath("notes/data.json")).toBe("text");
+  });
+
+  it("routes text, data and source files to the code preview", () => {
+    expect(fileKindFromPath("logs/app.log")).toBe("code");
+    expect(fileKindFromPath("config/settings.yaml")).toBe("code");
+    expect(fileKindFromPath("config/settings.toml")).toBe("code");
+    expect(fileKindFromPath("notes/data.json")).toBe("code");
+    expect(fileKindFromPath("src/app.ts")).toBe("code");
+    expect(fileKindFromPath("src/main.go")).toBe("code");
+    expect(fileKindFromPath("Dockerfile")).toBe("code");
   });
 
   it("falls back to other for unsupported and extensionless files", () => {

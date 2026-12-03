@@ -1,0 +1,5 @@
+id,name,description,status,created_at,updated_at,owner,team,priority,estimate,spent,tags,notes,region,country,city,latitude,longitude,source,external_id,parent_id,path,size,hash,version,revision,locked,archived
+1,Alpha,"A deliberately long description so the table needs horizontal scrolling instead of squeezing every column",open,2026-12-01,2026-12-03,ana,core,high,8,5,demo,first row,EU,ES,Valencia,39.47,-0.37,seed,ext-1,,Projects/Alpha.md,347,abc123,1,1,false,false
+2,Beta,"Second row with another long description to keep the column widths content driven",open,2026-12-01,2026-12-02,luis,core,medium,3,2,demo,second row,EU,ES,Madrid,40.41,-3.70,seed,ext-2,,Projects/Beta.md,312,def456,1,1,false,false
+3,Gamma,"Third row with a longer sentence that would collapse under w-full table layout",closed,2026-12-02,2026-12-03,marta,ops,low,2,2,demo,third row,EU,ES,Barcelona,41.38,2.17,seed,ext-3,,Inbox.md,354,ghi789,1,1,false,false
+4,Delta,"Fourth row with enough text to make the horizontal overflow obvious in the browser",open,2026-12-03,2026-12-03,ana,ops,high,5,1,demo,fourth row,EU,ES,Bilbao,43.26,-2.93,seed,ext-4,,Daily/2026-12-03.md,120,jkl012,1,1,false,false

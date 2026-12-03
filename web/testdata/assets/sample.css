@@ -1,0 +1,10 @@
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+}
+
+.neuron {
+  color: var(--foreground);
+  background: var(--background);
+  border-radius: 0.5rem;
+}

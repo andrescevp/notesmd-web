@@ -1,3 +1,4 @@
+import { isCodePath } from "./code-language";
 import { mediaKindFromPath } from "./media";
 import { fileExtension } from "./paths";
 
@@ -13,7 +14,7 @@ export type FileKind =
   | "spreadsheet"
   | "spreadsheet-legacy"
   | "csv"
-  | "text"
+  | "code"
   | "other";
 
 /**
@@ -27,7 +28,6 @@ const DOCUMENT_LEGACY_EXTENSIONS = new Set(["doc"]);
 const SPREADSHEET_EXTENSIONS = new Set(["xlsx"]);
 const SPREADSHEET_LEGACY_EXTENSIONS = new Set(["xls"]);
 const CSV_EXTENSIONS = new Set(["csv", "tsv"]);
-const TEXT_EXTENSIONS = new Set(["txt", "log", "json", "yaml", "yml"]);
 
 export function fileKindFromPath(path: string): FileKind {
   const media = mediaKindFromPath(path);
@@ -56,8 +56,8 @@ export function fileKindFromPath(path: string): FileKind {
   if (CSV_EXTENSIONS.has(extension)) {
     return "csv";
   }
-  if (TEXT_EXTENSIONS.has(extension)) {
-    return "text";
+  if (isCodePath(path)) {
+    return "code";
   }
   return "other";
 }

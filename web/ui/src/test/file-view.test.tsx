@@ -145,7 +145,7 @@ describe("file view", () => {
 
     expect(await screen.findByRole("cell", { name: "alpha" })).toBeInTheDocument();
     expect(spreadsheetMock).toHaveBeenCalledWith(expect.any(ArrayBuffer));
-    const select = screen.getByRole("combobox");
+    const select = screen.getByRole("combobox", { name: "Sheet" });
     expect(
       within(select)
         .getAllByRole("option")

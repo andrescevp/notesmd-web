@@ -119,6 +119,17 @@ details and the safe retry procedure are in
   close/back behavior verified.
 - Evidence: `docs/testing/screenshots/2026-12-03/graph-3d.png`.
 
+## Code preview / table width phase (2026-12-03)
+
+- Lazy `highlight.js` grammars for code/data files (JSON/YAML/XML/HTML source/
+  TOML/JS/TS/Go/Python/CSS/SQL/…), with a 200k display cap and download fallback.
+- HTML Preview/Source tabs; CSV/TSV now share the XLSX sheet/table viewer.
+- Persisted Narrow/Wide/Full preview width; tables keep content width and scroll
+  horizontally instead of compressing.
+- Tests: 281 Vitest (39 files) + 130 Go; `qa-full` clean; browser pass with
+  code fixtures, width persistence and a 28-column wide CSV.
+- Evidence: `docs/testing/screenshots/2026-12-03/code-{json,wide-table}.png`.
+
 ## Checklist
 
 - [x] Step 1: required system tools present (versions above)

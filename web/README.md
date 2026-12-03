@@ -100,10 +100,13 @@ curl -s http://127.0.0.1:8787/api/health | jq
   `.md` links, images and `![[video/audio]]` embeds. Raw markdown HTML stays
   disabled.
 - **Files:** the tree lists directories, notes and attachments. PDF uses the
-  browser viewer, HTML/XHTML/XML use a sandboxed iframe, DOCX uses
-  `mammoth` + DOMPurify, XLSX uses `read-excel-file`, CSV/TSV uses `papaparse`,
-  and images/video/audio/text use native previews. Legacy `.doc`/`.xls` and
-  unsupported types fall back to download.
+  browser viewer, HTML has rendered **Preview/Source** tabs (source is
+  highlighted), DOCX uses `mammoth` + DOMPurify, XLSX **and CSV/TSV** share the
+  same sheet/table viewer, code and data files (JSON/YAML/XML/TOML/JS/TS/Go/…)
+  use lazy highlight.js grammars, and images/video/audio use native previews.
+  Legacy `.doc`/`.xls` and unsupported types fall back to download.
+- **Preview width:** Narrow/Wide/Full selector (persisted); wide tables keep
+  content width and scroll horizontally instead of squeezing columns.
 - **Search:** result snippets and file names highlight the query with `<mark>`.
 - **Editor:** notes get an **Edit** action when writes are enabled; the full raw
   content (frontmatter included) is edited with lazy `@uiw/react-md-editor` and
