@@ -46,7 +46,7 @@ type dailyResponse struct {
 func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("vault")
 	var req createRequest
-	if !decodeJSONBody(w, r, &req) {
+	if !decodeJSONBody(w, r, maxRequestBody, &req) {
 		return
 	}
 	if len(req.Name)+len(req.Mode) > maxMetadataBytes {
@@ -83,7 +83,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDaily(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("vault")
 	var req dailyRequest
-	if !decodeJSONBody(w, r, &req) {
+	if !decodeJSONBody(w, r, maxRequestBody, &req) {
 		return
 	}
 	if len(req.Content) > maxContentBytes {
@@ -101,16 +101,16 @@ func (s *Server) handleDaily(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dailyResponse{OK: true, Vault: name})
 }
 
-// decodeJSONBody caps the request body, requires exactly one JSON object and
-// maps failures to the contract envelope. It reports whether decoding
-// succeeded; on failure the response is already written.
-func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+// decodeJSONBody caps the request body at limit bytes, requires exactly one
+// JSON object and maps failures to the contract envelope. It reports whether
+// decoding succeeded; on failure the response is already written.
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(dst); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "request body exceeds 1 MiB")
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("request body exceeds %d MiB", limit>>20))
 			return false
 		}
 		writeError(w, http.StatusBadRequest, "invalid_body", "request body must be a JSON object")

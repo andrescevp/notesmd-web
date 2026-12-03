@@ -1,4 +1,5 @@
 import { useTree } from "../api/hooks";
+import type { TreeEntry } from "../api/types";
 import { cn } from "../lib/cn";
 import { Breadcrumb } from "./Breadcrumb";
 import { ChevronRightIcon, FileIcon, FolderIcon } from "./Icons";
@@ -8,11 +9,21 @@ export interface TreePanelProps {
   vault: string | null;
   path: string;
   activeNote: string | null;
+  activeFile: string | null;
   onNavigate: (path: string) => void;
   onOpenNote: (path: string) => void;
+  onOpenFile: (entry: TreeEntry) => void;
 }
 
-export function TreePanel({ vault, path, activeNote, onNavigate, onOpenNote }: TreePanelProps) {
+export function TreePanel({
+  vault,
+  path,
+  activeNote,
+  activeFile,
+  onNavigate,
+  onOpenNote,
+  onOpenFile,
+}: TreePanelProps) {
   const tree = useTree(vault, path);
 
   if (!vault) {
@@ -49,7 +60,8 @@ export function TreePanel({ vault, path, activeNote, onNavigate, onOpenNote }: T
           <ul className="space-y-0.5">
             {tree.data.entries.map((entry) => {
               const isDir = entry.type === "dir";
-              const isActive = !isDir && entry.path === activeNote;
+              const isFile = entry.type === "file";
+              const isActive = !isDir && (entry.path === activeNote || entry.path === activeFile);
               return (
                 <li key={entry.path}>
                   <button
@@ -57,7 +69,15 @@ export function TreePanel({ vault, path, activeNote, onNavigate, onOpenNote }: T
                     data-testid="tree-entry"
                     data-path={entry.path}
                     data-entry-type={entry.type}
-                    onClick={() => (isDir ? onNavigate(entry.path) : onOpenNote(entry.path))}
+                    onClick={() => {
+                      if (isDir) {
+                        onNavigate(entry.path);
+                      } else if (isFile) {
+                        onOpenFile(entry);
+                      } else {
+                        onOpenNote(entry.path);
+                      }
+                    }}
                     title={entry.path}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(

@@ -68,13 +68,17 @@ terminates TLS on `:8092`, applies the LAN/Tailscale ACL, and proxies to
 the exact public origins passed with `--trusted-origin`; loopback remains
 implicitly trusted for local tools and the Vite dev server.
 
-Two distinct paths leave the HTTP layer:
+Three paths leave the HTTP layer:
 
-- **Read path** (`vault`): vault name resolved once, then direct `os.ReadDir` / `os.ReadFile`
-  inside the confined root. No child process per directory or per note.
-- **Exec path** (`cli`): a short-lived `notesmd-cli` process per search page, per create and
-  per daily call. The binary is the only component that knows the registry format, the
-  default folder, daily-note format/template and search semantics.
+- **Read/stream path** (`vault`): vault name resolved once, then confined
+  `os.ReadDir`/`os.ReadFile` for trees/notes, or `http.ServeContent` for raw
+  attachment previews. No child process per directory or file.
+- **Exec path** (`cli`): a short-lived `notesmd-cli` process per search page, per
+  create and per daily call. The binary owns registry, default folder,
+  daily-note format/template and search semantics.
+- **Graph/edit path** (`vault`): a bounded `.md` scan for nodes/links, a basename
+  resolver for wiki links, and a confined atomic write for `PUT /note` (the CLI
+  normalizer would corrupt literal backslashes, so editing bypasses it).
 
 ## 3. HTTP surface and its data source
 
@@ -82,15 +86,19 @@ Two distinct paths leave the HTTP layer:
 |---|---|---|
 | `GET /api/health` | exec (best-effort) | `notesmd-cli --version`; failure yields an empty version, not an error |
 | `GET /api/vaults` | exec | `list-vaults --json` + `list-vaults --default --path-only` |
-| `GET /api/vaults/{vault}/tree` | read | filesystem, confined |
+| `GET /api/vaults/{vault}/tree` | read | filesystem, confined; dirs, `.md` notes and attachment files |
 | `GET /api/vaults/{vault}/note` | read | filesystem, confined, ≤ 2 MiB |
+| `GET /api/vaults/{vault}/file` | stream | `http.ServeContent` (Range/HEAD), confined, sandbox CSP for HTML/XML/SVG |
 | `GET /api/vaults/{vault}/search` | exec | `search-content --no-interactive --format json --page --page-size` |
 | `POST /api/vaults/{vault}/notes` | exec | `create --content [--append|--overwrite] -- <name>` |
 | `POST /api/vaults/{vault}/daily` | exec | `daily --editor --content` with `EDITOR=/bin/true` |
+| `PUT /api/vaults/{vault}/note` | write | confined atomic rewrite of an existing `.md` (2 MiB) |
+| `GET /api/vaults/{vault}/graph` | scan | bounded `.md` link graph (2000 nodes/5000 links) |
+| `GET /api/vaults/{vault}/resolve` | scan | exact-path/basename wiki target resolution |
 
 `list-vaults` accepts `--json` **or** `--path-only` (mutually exclusive), so reading the
 registry and the default vault takes two execs. Errors use one envelope,
-`{"error":{"code","message"}}`, and one status vocabulary: 400, 403, 404, 409, 413, 500, 503.
+`{"error":{"code","message"}}`, and statuses 400, 403, 404, 413, 500 and 503.
 
 ## 4. Components and responsibilities
 
@@ -99,9 +107,13 @@ registry and the default vault takes two execs. Errors use one envelope,
 | Entrypoint | `web/cmd/notesmd-web` | flags, composition root, `http.Server`, graceful shutdown (10 s) |
 | Config | `web/internal/config` | flag/env resolution for `--addr`, `--cli`, `--allow-write` |
 | CLI adapter | `web/internal/cli` | argv construction, 10 s timeout, 1 MiB stdout/stderr caps, JSON decode, error classification |
-| Vault service | `web/internal/vault` | registry guard, path confinement, tree listing (500-entry cap), note read (2 MiB cap) |
-| HTTP layer | `web/internal/httpapi` | routing, middleware/guards, DTOs, error mapping, static SPA + 503 when the bundle is absent |
+| Vault service | `web/internal/vault` | registry guard, confinement, tree/file/note reads, note write, graph scan and wiki resolve |
+| HTTP layer | `web/internal/httpapi` | routing, guards, DTOs, raw file streaming, update/graph, SPA + 503 |
 | Embedded UI | `web/embed.go`, `web/ui` | `//go:embed all:ui/dist`; React 19 + Vite + Tailwind 4 + TanStack Query v5 |
+| Markdown UI | `web/ui/src/components/Markdown*` | GFM, Mermaid, wiki/relative links, image/video/audio, highlight |
+| File UI | `web/ui/src/components/FileView*` | PDF/HTML/DOCX/XLSX/CSV/text/media previews and download fallback |
+| Editor UI | `web/ui/src/components/NoteEditor` | lazy `@uiw/react-md-editor`, 2 MiB, atomic PUT |
+| Graph UI | `web/ui/src/components/Graph*` | lazy force graph, filters/search, neuron canvas, accessible node list |
 
 Test seams:
 
@@ -131,10 +143,13 @@ is a follow-up (§10).
    (`400 invalid_path`); note reads additionally require a `.md` suffix.
 3. Confinement: `root = EvalSymlinks(vaultRoot)`, `candidate = EvalSymlinks(Join(root, path))`,
    then `filepath.Rel(root, candidate)` must not escape. Symlinked entries are skipped.
-4. `os.ReadDir` — directories before notes, then case-insensitive by name; dotfiles, symlinks
-   and non-`.md` files omitted; cap 500 with `truncated: true`. Or `os.ReadFile` — regular
-   files only, `413 too_large` above 2 MiB.
-5. Map to the response DTO; missing target → `404`, unexpected I/O → `500` with a fixed message.
+4. `os.ReadDir` — directories before notes/files, then case-insensitive by name; dotfiles and
+   symlinks omitted; every regular non-dot file is listed (`type: "note"` for `.md`, `type:
+   "file"` otherwise); cap 500 with `truncated: true`. `os.ReadFile` for `.md` — regular files
+   only, `413 too_large` above 2 MiB.
+5. Raw files: the same confinement, `Stat` before `Open` (FIFOs refused), then
+   `http.ServeContent` for Range/HEAD, content type/CSP headers and a streaming body.
+6. Map to the response DTO; missing target → `404`, unexpected I/O → `500` with a fixed message.
 
 ### 5.2 Search
 
@@ -159,7 +174,18 @@ is a follow-up (§10).
    CLI applies its folder/format/template logic without opening a desktop app.
 5. Map `201 {ok,vault,name}` / `200 {ok,vault}`; an existing note in `error` mode is left
    unchanged by the CLI and still returns success (no `409` in v1); CLI failure → `500`. The
-   UI invalidates `["tree", vault]` after a create.
+   UI invalidates `["tree", vault]` and `["graph", vault]` after a create/daily.
+
+### 5.4 Edit and graph
+
+1. `PUT /note` requires the same guards and an existing `.md` regular file; content is capped
+   at 2 MiB (body 4 MiB) and written by `vault.WriteNote` with a confined temp file, fsync,
+   mode preservation and rename. It deliberately bypasses the CLI `NormalizeContent` so
+   `\n`, `\t`, `\\` sequences survive byte-for-byte.
+2. `GET /graph` walks `.md` files (2 MiB per file, context checks), extracts wiki and Markdown
+   links, resolves them to existing ids, dedupes edges and caps at 2000 nodes/5000 links.
+3. `GET /resolve` short-circuits an exact path with one confined `Stat`, then falls back to a
+   case-insensitive basename scan (shortest path wins).
 
 ## 6. Security boundaries
 
@@ -168,16 +194,17 @@ is a follow-up (§10).
 | Network exposure | Go binds `127.0.0.1:8787`; nginx terminates TLS `:8092` with LAN/Tailscale ACL and ufw; no public internet | config + nginx |
 | Request origin | `Host` allowlist (DNS-rebinding guard) + exact trusted origins; loopback implicit | httpapi middleware |
 | CSRF | `X-NotesMD-Web: 1` + JSON content type force a preflight the server never grants | httpapi middleware |
-| Filesystem | vault-relative paths only; Clean + `EvalSymlinks` + `Rel` containment; symlinks skipped | vault |
-| Writes | opt-in `--allow-write` / `NOTESMD_WEB_ALLOW_WRITE=1`; default read-only | config + httpapi |
+| Filesystem | vault-relative paths only; Clean + `EvalSymlinks` + `Rel` containment; symlinks/dot segments refused | vault |
+| Raw files | `ServeContent` Range/HEAD; explicit content type; CSP `sandbox` for HTML/XHTML/XML/SVG; XFO removed only for successful file payloads | vault + httpapi |
+| Writes | opt-in `--allow-write`; create/daily via CLI; `PUT` uses a confined atomic temp+rename (2 MiB) | config + vault + httpapi |
 | Process | `exec.CommandContext` with argv arrays, never `sh -c`; 10 s timeout; 1 MiB output caps | cli |
-| Payload | note ≤ 2 MiB, tree ≤ 500 entries, `pageSize` ≤ 100 | vault/httpapi |
-| Rendering | markdown without raw HTML (`react-markdown` + `remark-gfm`); `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | httpapi + ui |
+| Payload | note/file/edit ≤ 2 MiB; tree ≤ 500 entries; `pageSize` ≤ 100; graph ≤ 2000 nodes/5000 links | vault/httpapi |
+| Rendering | markdown without raw HTML; editor preview skips HTML; file frames sandboxed; `nosniff`, `X-Frame-Options: DENY` on API, `Referrer-Policy: no-referrer` | httpapi + ui |
 
 The strongest assumption is **the private network**: the server has no identity model, so the
 nginx ACL, the TLS endpoint and the loopback bind are the security boundary. Any change to the
 bind address, a new proxy, or a public DNS name is an architecture change, not a config tweak.
-The threat model and the numbered security requirements (SR-1..SR-9) live in
+The threat model and the numbered security requirements (SR-1..SR-13) live in
 [`docs/security/security-profile.md`](../security/security-profile.md); this table is the
 architecture view of the same boundaries.
 
@@ -222,24 +249,30 @@ architecture view of the same boundaries.
 - Re-tag the fork only after the contract acceptance criteria pass on the merged tree;
   `git diff --stat upstream/main...HEAD` must show no modified upstream file.
 
-## 9. Implementation status (2026-12-02)
+## 9. Implementation status (2026-12-03)
 
-**Verified on 2026-12-02.** The overlay is implemented and tested; this section is a
+**Verified on 2026-12-03.** The overlay is implemented and tested; this section is a
 snapshot of the evidence, not a plan.
 
 - **Go API:** `web/cmd/notesmd-web` plus `internal/{config,cli,vault,httpapi}`; all
   endpoints from §3 exist. `gofmt`, `go vet`, `go test ./...` (including the real-CLI
   integration test) and `staticcheck ./...` pass.
 - **UI:** React 19 + Vite 8 + Tailwind 4 + TanStack Query v5 under `web/ui`; `pnpm run qa`
-  passes (Biome, `tsc -b`, 8 Vitest tests) and `pnpm run build` emits `web/ui/dist`.
+  passes (Biome, `tsc -b`, **167 Vitest tests**) and `pnpm run build` emits `web/ui/dist`.
+  Mermaid, the editor, the force graph and document converters are lazy chunks.
+- **Rich previews:** Mermaid, wiki/relative links, image/video/audio embeds, PDF/HTML/DOCX/
+  XLSX/CSV/TXT viewers, search highlighting, direct Markdown editing and the neuron graph
+  (filters/search/accessible node list) are implemented per `web-rich-preview.md`.
 - **Binary:** `make -C web build` produces `web/bin/notesmd-web` with the UI embedded;
   `--help` prints usage and the server starts on `127.0.0.1:8787`.
-- **Live API smoke:** health, vaults, tree, note, search, create and daily verified against
-  a throwaway registry; read-only mode, missing CSRF header, foreign Origin, foreign Host,
-  traversal and symlink reads all return the expected 403/400/404.
-- **Browser pass:** Playwright with system Chrome exercised tree navigation, note preview,
-  search, create, daily note, light/dark and a 390 px mobile viewport with no console errors.
-  Evidence and the recipe live in [`docs/testing/index.md`](../testing/index.md).
+- **Live API smoke:** health, vaults, tree (notes/files), note, raw file/range, search,
+  create, daily, update, graph and resolve verified against a throwaway registry; read-only
+  mode, missing CSRF header, foreign Origin, foreign Host, traversal, symlink and XHTML
+  sandbox checks all behave as specified.
+- **Browser pass:** Playwright exercised the rich note (Mermaid, wiki links, image, video,
+  audio), search highlight, HTML sandbox, PDF/DOCX/XLSX/CSV/TXT previews, editor save and the
+  neuron graph filters, with only the expected sandboxed-script console message.
+  Evidence: [`docs/testing/index.md`](../testing/index.md).
 - **Reverse proxy:** the Go server accepts exact `--trusted-origin` values for the public
   nginx URLs while keeping the Host/Origin guards. nginx TLS `:8092` with LAN/Tailscale ACL
   and matching ufw rules proxies to `127.0.0.1:8787`; verified with health, trusted/untrusted
@@ -266,7 +299,17 @@ Open questions:
    that requires structured CLI output the command does not have today.
 5. **Done:** the no-import rule is machine-checked by a `go list -deps ./...`
    assertion in `web/scripts/qa.sh`.
+6. **Asset resolution.** Relative images resolve against the note directory;
+   vault-wide attachment folders (`attachments/`) need an asset resolver or a
+   documented convention.
+7. **Legacy binary documents.** `.doc`/`.xls` are download-only; OOXML
+   (`.docx`/`.xlsx`) is the supported conversion path.
+8. **Graph state.** Folder/tag/search filters are in-memory only; deep-linking
+   or persisting the graph view would need URL state.
+9. **Spreadsheet fidelity.** `read-excel-file` renders values, not formulas,
+   charts or formatting; unsupported sheets fall back to download.
 
-v1 non-goals (so they are not designed in accidentally): editing, deleting, moving or renaming
-notes; multi-user auth; remote exposure or TLS termination; Obsidian plugin APIs, live sync,
-graph or backlinks; parsing or reimplementing the CLI configuration format.
+Non-goals for the current phase (do not design in accidentally): deleting,
+moving or renaming notes; multi-user authentication; public-internet exposure;
+Obsidian plugin APIs, live sync or backlinks; parsing or reimplementing the CLI
+configuration format.

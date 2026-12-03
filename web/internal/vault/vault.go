@@ -1,5 +1,5 @@
-// Package vault resolves registry vaults and reads trees and notes from disk
-// with strict path confinement. It never writes.
+// Package vault resolves registry vaults and serves path-confined reads plus
+// confined atomic note updates. It never creates files.
 package vault
 
 import (
@@ -15,7 +15,7 @@ import (
 const (
 	// MaxTreeEntries bounds one directory listing.
 	MaxTreeEntries = 500
-	// MaxNoteBytes bounds a note read (the CLI output cap is separate).
+	// MaxNoteBytes bounds a note read and a note update.
 	MaxNoteBytes = 2 << 20
 )
 
@@ -39,7 +39,7 @@ type Vault struct {
 	Root string
 }
 
-// Service resolves vaults and serves path-confined reads.
+// Service resolves vaults and serves path-confined reads and note updates.
 type Service struct {
 	registry Registry
 }

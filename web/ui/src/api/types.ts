@@ -19,7 +19,7 @@ export interface VaultsResponse {
   default: string;
 }
 
-export type TreeEntryType = "dir" | "note";
+export type TreeEntryType = "dir" | "note" | "file";
 
 export interface TreeEntry {
   name: string;
@@ -43,6 +43,11 @@ export interface NoteResponse {
   content: string;
   size: number;
   modified: string;
+}
+
+export interface ResolveResponse {
+  path: string;
+  name: string;
 }
 
 export interface SearchResult {
@@ -79,6 +84,41 @@ export interface CreateNoteResponse {
 export interface DailyNoteResponse {
   ok: boolean;
   vault: string;
+}
+
+export interface UpdateNoteInput {
+  path: string;
+  content: string;
+}
+
+export interface UpdateNoteResponse {
+  ok: boolean;
+  vault: string;
+  path: string;
+}
+
+export interface GraphNode {
+  id: string;
+  path: string;
+  name: string;
+  title: string;
+  folder: string;
+  tags: string[];
+  size: number;
+  modified: string;
+}
+
+export interface GraphLink {
+  source: string;
+  target: string;
+  type: string;
+}
+
+export interface GraphResponse {
+  vault: string;
+  nodes: GraphNode[];
+  links: GraphLink[];
+  truncated: boolean;
 }
 
 export interface ApiErrorBody {

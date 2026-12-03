@@ -4,20 +4,27 @@ import {
   useIsFetching,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { type SearchCall, useDailyNote, useHealth, useVaults } from "./api/hooks";
+import type { TreeEntry } from "./api/types";
 import { CreateNoteDialog } from "./components/CreateNoteDialog";
 import { EmptyMain } from "./components/EmptyMain";
+import { FileView } from "./components/FileView";
 import { Header } from "./components/Header";
-import { CloseIcon } from "./components/Icons";
 import { NoteView } from "./components/NoteView";
+import { NoticeBar } from "./components/NoticeBar";
 import { SearchBar } from "./components/SearchBar";
 import { SearchResults } from "./components/SearchResults";
 import { Sidebar } from "./components/Sidebar";
+import { LoadingState } from "./components/StateMessage";
 import { TreePanel } from "./components/TreePanel";
-import { IconButton } from "./components/ui";
 import { useTheme } from "./lib/theme";
 import { canWrite, type WriteState } from "./lib/write-state";
+
+// The graph view owns the force engine chunk, so it never ships with the note.
+const GraphView = lazy(() => import("./components/GraphView"));
+
+type MainView = "note" | "graph";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -35,11 +42,13 @@ export function AppShell() {
   const [selectedVault, setSelectedVault] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [notePath, setNotePath] = useState<string | null>(null);
+  const [fileEntry, setFileEntry] = useState<TreeEntry | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState<SearchCall | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<MainView>("note");
 
   const { theme, toggleTheme } = useTheme();
   const health = useHealth();
@@ -68,9 +77,11 @@ export function AppShell() {
     setSelectedVault(name);
     setPath("");
     setNotePath(null);
+    setFileEntry(null);
     setSearch(null);
     setSearchInput("");
     setNotice(null);
+    setView("note");
   };
 
   const navigate = (next: string) => {
@@ -80,9 +91,26 @@ export function AppShell() {
 
   const openNote = (next: string) => {
     setNotePath(next);
+    setFileEntry(null);
     setSearch(null);
     setSidebarOpen(false);
     setNotice(null);
+    setView("note");
+  };
+
+  const openFileEntry = (entry: TreeEntry) => {
+    setFileEntry(entry);
+    setNotePath(null);
+    setSearch(null);
+    setSidebarOpen(false);
+    setNotice(null);
+    setView("note");
+  };
+
+  /** Markdown links only carry a path; build the tree entry the viewer needs. */
+  const openFilePath = (next: string) => {
+    const name = next.split("/").pop() || next;
+    openFileEntry({ name, path: next, type: "file" });
   };
 
   const submitSearch = () => {
@@ -93,6 +121,8 @@ export function AppShell() {
     }
     setSearch({ query, page: 1 });
     setNotePath(null);
+    setFileEntry(null);
+    setView("note");
   };
 
   const clearSearch = () => {
@@ -137,6 +167,8 @@ export function AppShell() {
         writeState={writeState}
         theme={theme}
         refreshing={fetching > 0}
+        graphActive={view === "graph"}
+        onToggleGraph={() => setView((current) => (current === "graph" ? "note" : "graph"))}
         onToggleTheme={toggleTheme}
         onRefresh={refresh}
         onOpenSidebar={() => setSidebarOpen(true)}
@@ -162,8 +194,10 @@ export function AppShell() {
             vault={vault}
             path={path}
             activeNote={notePath}
+            activeFile={fileEntry?.path ?? null}
             onNavigate={navigate}
             onOpenNote={openNote}
+            onOpenFile={openFileEntry}
           />
         </Sidebar>
 
@@ -179,24 +213,24 @@ export function AppShell() {
             />
           </div>
 
-          {notice ? (
-            <div
-              role="status"
-              className="flex shrink-0 items-center gap-2 border-b border-border bg-muted px-4 py-2 text-sm text-foreground md:px-8"
-            >
-              <span className="min-w-0 flex-1">{notice}</span>
-              <IconButton
-                label="Dismiss message"
-                onClick={() => setNotice(null)}
-                className="size-7 border-transparent"
-              >
-                <CloseIcon className="size-3.5" />
-              </IconButton>
-            </div>
-          ) : null}
+          {notice ? <NoticeBar message={notice} onDismiss={() => setNotice(null)} /> : null}
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {search && vault ? (
+          <div
+            className={
+              view === "graph" ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"
+            }
+          >
+            {view === "graph" && vault ? (
+              <Suspense
+                fallback={
+                  <div className="p-6">
+                    <LoadingState label="Loading graph view" />
+                  </div>
+                }
+              >
+                <GraphView vault={vault} onOpenNote={openNote} />
+              </Suspense>
+            ) : search && vault ? (
               <SearchResults
                 vault={vault}
                 call={search}
@@ -205,8 +239,18 @@ export function AppShell() {
                 }
                 onOpenNote={openNote}
               />
+            ) : fileEntry && vault ? (
+              <FileView vault={vault} entry={fileEntry} />
             ) : notePath && vault ? (
-              <NoteView vault={vault} path={notePath} />
+              <NoteView
+                key={notePath}
+                vault={vault}
+                path={notePath}
+                writeEnabled={writeEnabled}
+                onOpenNote={openNote}
+                onOpenFile={openFilePath}
+                onSaved={(saved) => setNotice(`Saved “${saved}”.`)}
+              />
             ) : (
               <EmptyMain
                 status={emptyStatus}

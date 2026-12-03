@@ -132,6 +132,31 @@ build:
 | Frontmatter, light | [`screenshots/2026-12-02/frontmatter-light.png`](screenshots/2026-12-02/frontmatter-light.png) |
 | Frontmatter, dark | [`screenshots/2026-12-02/frontmatter-dark.png`](screenshots/2026-12-02/frontmatter-dark.png) |
 
+## Rich previews pass — 2026-12-03
+
+Fixture: canonical vault + `web/testdata/assets/` copied to a throwaway vault on
+loopback (`--allow-write`). One Playwright pass covered:
+
+- rich note with frontmatter, Mermaid SVG, wiki links (`Inbox`, `Projects/Alpha`),
+  a relative image and `![[sample.mp4]]` / `![[sample.mp3]]` media;
+- search `needle` with `<mark>` snippets;
+- HTML preview in `sandbox=""` iframe (the expected browser console message
+  “Blocked script execution … sandboxed” confirms scripts are disabled);
+- PDF iframe, DOCX (mammoth) text, XLSX (sheet table), CSV table, TXT preview,
+  PNG image, MP4 `<video>` and MP3 `<audio>`;
+- Edit → change → Save on `Inbox.md`, status “Saved”, and the API returns the
+  edited content;
+- graph open, search “Rich”, `#graph` tag search, folder filter, reset, neuron
+  canvas and the accessible node list;
+- no unexpected console/page errors.
+
+Evidence:
+
+| View | File |
+|---|---|
+| Rich note (Mermaid, wiki links, media) | [`screenshots/2026-12-03/rich-note.png`](screenshots/2026-12-03/rich-note.png) |
+| Neuron graph | [`screenshots/2026-12-03/graph-neuron.png`](screenshots/2026-12-03/graph-neuron.png) |
+
 ## Selectors
 
 The UI uses `data-testid` attributes for stable browser checks. Final list is
@@ -142,16 +167,31 @@ filled after the first UI implementation; keep it in sync with the components.
 | `vault-select` | vault selector |
 | `tree` | note tree container |
 | `tree-entry` | tree row (`data-path`, `data-entry-type`) |
-| `note-view` | markdown preview |
+| `note-view` | note preview container |
+| `markdown-view` | GFM/Mermaid/link/media renderer |
+| `mermaid` | Mermaid diagram figure |
 | `frontmatter` | YAML properties panel |
 | `search-input` | search box |
 | `search-results` | result list |
+| `search-snippet` | highlighted result snippet |
+| `search-file` | highlighted result file |
 | `create-note-button` | open create dialog |
 | `create-note-dialog` | dialog root |
 | `daily-note-button` | daily note action |
 | `write-badge` | write-mode badge |
 | `refresh-button` | header refresh |
 | `theme-toggle` | light/dark toggle |
+| `note-editor` | Markdown editor |
+| `file-view` | raw file preview container |
+| `file-preview` | rendered file body |
+| `file-download` | file download action |
+| `text-preview` | text/JSON preview |
+| `graph-view` | neuron graph view |
+| `graph-filters` | graph filter toolbar |
+| `graph-counts` | graph counts line |
+| `graph-empty` | graph empty state |
+| `graph-node-list` | accessible node list |
+| `graph-truncated` | graph truncation notice |
 
 ## Failure policy
 

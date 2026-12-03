@@ -1,5 +1,6 @@
 import type { SearchCall } from "../api/hooks";
 import { useSearch } from "../api/hooks";
+import { HighlightText } from "./HighlightText";
 import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
 import { LoadingState, StateMessage } from "./StateMessage";
 import { Badge, Button } from "./ui";
@@ -74,15 +75,21 @@ export function SearchResults({ vault, call, onPageChange, onOpenNote }: SearchR
                   className="group w-full rounded-lg border border-border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/50"
                 >
                   <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <span className="truncate font-mono text-xs text-foreground">
-                      {result.file}
+                    <span
+                      data-testid="search-file"
+                      className="truncate font-mono text-xs text-foreground"
+                    >
+                      <HighlightText text={result.file} query={data.query} />
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="shrink-0">line {result.line}</span>
                     <Badge className="ml-auto">{result.matchType}</Badge>
                   </span>
-                  <span className="mt-1 block line-clamp-2 text-sm leading-5 text-foreground">
-                    {result.content}
+                  <span
+                    data-testid="search-snippet"
+                    className="mt-1 block line-clamp-2 text-sm leading-5 text-foreground"
+                  >
+                    <HighlightText text={result.content} query={data.query} />
                   </span>
                 </button>
               </li>

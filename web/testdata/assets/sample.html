@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>notesmd HTML fixture</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }
+      h1 { color: #22d3ee; }
+      table { border-collapse: collapse; margin-top: 1rem; }
+      td, th { border: 1px solid #334155; padding: .4rem .8rem; }
+    </style>
+  </head>
+  <body>
+    <h1>HTML preview fixture</h1>
+    <p>Inline styles should render; scripts must stay blocked by the sandbox.</p>
+    <table><tr><th>Kind</th><th>Value</th></tr><tr><td>vault</td><td>fixture</td></tr></table>
+    <script>document.body.dataset.scriptRan = "yes";</script>
+  </body>
+</html>

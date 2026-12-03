@@ -128,3 +128,24 @@ export function AlertTriangleIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function DownloadIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 21h14" />
+    </Icon>
+  );
+}
+
+export function GraphIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="6" cy="7" r="2.2" />
+      <circle cx="17.5" cy="6" r="2.2" />
+      <circle cx="12" cy="17.5" r="2.2" />
+      <path d="M8.1 7.6 10.6 15.5M15.4 7.4 13.5 15.6M8.2 6.6 15.3 6.2" />
+    </Icon>
+  );
+}

@@ -50,6 +50,33 @@ func TestTreeNested(t *testing.T) {
 	}
 }
 
+func TestTreeFileEntries(t *testing.T) {
+	root := t.TempDir()
+	mustWriteFile(t, root, "docs/report.pdf", "%PDF-1.4")
+	mustWriteFile(t, root, "docs/photo.png", "png")
+	mustWriteFile(t, root, "docs/Note.md", "# note")
+	mustWriteFile(t, root, "docs/.hidden.pdf", "hidden")
+
+	svc := newRootService(root)
+	tree, err := svc.Tree(context.Background(), "v", "docs")
+	if err != nil {
+		t.Fatalf("Tree: %v", err)
+	}
+	var got []string
+	for _, entry := range tree.Entries {
+		got = append(got, string(entry.Type)+"="+entry.Name)
+	}
+	want := []string{"note=Note.md", "file=photo.png", "file=report.pdf"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("entries = %v, want %v", got, want)
+	}
+	for _, entry := range tree.Entries[1:] {
+		if entry.Size <= 0 || entry.Modified.IsZero() {
+			t.Errorf("file %q lacks metadata: %+v", entry.Name, entry)
+		}
+	}
+}
+
 func TestTreeErrors(t *testing.T) {
 	svc := newFixtureService(t)
 	if _, err := svc.Tree(context.Background(), "fixture", "missing"); !errors.Is(err, ErrNotFound) {
@@ -110,9 +137,13 @@ func TestTreeSortingFilteringAndSymlinks(t *testing.T) {
 	for _, e := range tree.Entries {
 		names = append(names, e.Name)
 	}
-	want := []string{"Cdir", "zdir", "A.md", "b.md"}
+	want := []string{"Cdir", "zdir", "A.md", "b.md", "notes.txt"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("entries = %v, want %v", names, want)
+	}
+	file := tree.Entries[len(tree.Entries)-1]
+	if file.Type != EntryFile || file.Path != "notes.txt" || file.Size != int64(len("# note\n")) || file.Modified.IsZero() {
+		t.Fatalf("unexpected file entry: %+v", file)
 	}
 
 	if _, err := svc.Tree(context.Background(), "v", "escape"); !errors.Is(err, ErrNotFound) {

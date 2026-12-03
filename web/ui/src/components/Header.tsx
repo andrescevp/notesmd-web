@@ -1,7 +1,7 @@
 import { cn } from "../lib/cn";
 import type { Theme } from "../lib/theme";
 import type { WriteState } from "../lib/write-state";
-import { MenuIcon, MoonIcon, RefreshIcon, SunIcon } from "./Icons";
+import { GraphIcon, MenuIcon, MoonIcon, RefreshIcon, SunIcon } from "./Icons";
 import { Badge, IconButton } from "./ui";
 
 export interface HeaderProps {
@@ -9,6 +9,8 @@ export interface HeaderProps {
   writeState: WriteState;
   theme: Theme;
   refreshing: boolean;
+  graphActive: boolean;
+  onToggleGraph: () => void;
   onToggleTheme: () => void;
   onRefresh: () => void;
   onOpenSidebar: () => void;
@@ -32,11 +34,14 @@ export function Header({
   writeState,
   theme,
   refreshing,
+  graphActive,
+  onToggleGraph,
   onToggleTheme,
   onRefresh,
   onOpenSidebar,
 }: HeaderProps) {
   const isDark = theme === "dark";
+  const graphEnabled = vaultName !== null;
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3 md:px-6">
       <IconButton label="Open vault navigation" className="md:hidden" onClick={onOpenSidebar}>
@@ -55,6 +60,15 @@ export function Header({
         <span data-testid="write-badge">
           <WriteBadge state={writeState} />
         </span>
+        <IconButton
+          label={graphActive ? "Back to note view" : "Open graph view"}
+          onClick={onToggleGraph}
+          disabled={!graphEnabled}
+          aria-pressed={graphActive}
+          data-testid="graph-button"
+        >
+          <GraphIcon className="size-4" />
+        </IconButton>
         <IconButton label="Refresh data" onClick={onRefresh} data-testid="refresh-button">
           <RefreshIcon className={cn("size-4", refreshing && "animate-spin")} />
         </IconButton>
