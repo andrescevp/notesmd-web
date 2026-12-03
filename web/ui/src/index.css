@@ -257,3 +257,33 @@
 .markdown-body li.task-list-item input[type="checkbox"] {
   margin-right: 0.5rem;
 }
+
+/* 3D radiography graph: scanlines and a vignette over the WebGL canvas. */
+.graph-radiography::before,
+.graph-radiography::after {
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.graph-radiography::before {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(34, 211, 238, 0.06) 0,
+    rgba(34, 211, 238, 0.06) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.6;
+}
+
+.graph-radiography::after {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 42%,
+    rgba(2, 4, 10, 0.55) 78%,
+    rgba(2, 4, 10, 0.9) 100%
+  );
+}

@@ -1,6 +1,8 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import { App } from "../App";
+import { AppShell, createQueryClient } from "../App";
 import type {
   HealthResponse,
   NoteResponse,
@@ -91,6 +93,12 @@ export function noteResponse(path: string, content: string): NoteResponse {
   };
 }
 
-export function renderApp() {
-  return render(<App />);
+export function renderApp(initialEntries: string[] = ["/"]) {
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter initialEntries={initialEntries}>
+        <AppShell />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 }

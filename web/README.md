@@ -108,9 +108,13 @@ curl -s http://127.0.0.1:8787/api/health | jq
 - **Editor:** notes get an **Edit** action when writes are enabled; the full raw
   content (frontmatter included) is edited with lazy `@uiw/react-md-editor` and
   saved through `PUT /note` (2 MiB cap, atomic write, `\n`/`\\` preserved).
-- **Graph:** a lazy `react-force-graph-2d` view renders the link graph as a dark
-  neuron field (glowing soma, synapse links, particles) with text/folder/tag/
-  orphan filters, search highlighting and an accessible node list.
+- **Graph:** a lazy `react-force-graph-3d` radiography brain (translucent
+  procedural shell, glowing neuron sprites, synapse links/particles) with a
+  persisted 3D/2D toggle, filters/search/`#tag`, an accessible node list and a
+  2D fallback when WebGL is unavailable or fails.
+- **Navigation:** every view is URL-addressable (`/v/:vault/...` for folder,
+  note, file, search and graph); browser back/forward, reload and shared links
+  restore the same view.
 
 The UI contract is in [`../docs/specs/web-rich-preview.md`](../docs/specs/web-rich-preview.md)
 and the architecture in [`../docs/architecture/index.md`](../docs/architecture/index.md).

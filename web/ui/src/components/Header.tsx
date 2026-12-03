@@ -61,7 +61,7 @@ export function Header({
           <WriteBadge state={writeState} />
         </span>
         <IconButton
-          label={graphActive ? "Back to note view" : "Open graph view"}
+          label={graphActive ? "Close graph view" : "Open graph view"}
           onClick={onToggleGraph}
           disabled={!graphEnabled}
           aria-pressed={graphActive}

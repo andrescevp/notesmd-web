@@ -157,6 +157,41 @@ Evidence:
 | Rich note (Mermaid, wiki links, media) | [`screenshots/2026-12-03/rich-note.png`](screenshots/2026-12-03/rich-note.png) |
 | Neuron graph | [`screenshots/2026-12-03/graph-neuron.png`](screenshots/2026-12-03/graph-neuron.png) |
 
+## URL navigation — 2026-12-03
+
+Every view is addressable and browser history is real:
+
+| View | URL |
+|---|---|
+| Vault root | `/v/<vault>` |
+| Folder | `/v/<vault>/browse/<path>` |
+| Note | `/v/<vault>/note/<path>` |
+| File | `/v/<vault>/file/<path>` |
+| Search | `/v/<vault>/search?q=<query>&page=<n>` |
+| Graph | `/v/<vault>/graph` |
+
+Paths are vault-relative with each segment percent-encoded. The root/missing
+vault performs one `replace` to the default vault; deep links keep their
+note/file/search sub-route. Opening notes, files, folders, search pages and the
+graph pushes history; the graph toggle restores the covered view with a
+`replace`. Verify with Playwright: navigate note → file → folder → search →
+graph, then `goBack`/`goForward` and assert the URL and rendered view.
+
+## URL + 3D pass — 2026-12-03
+
+Final Playwright pass with WebGL (SwiftShader) on a throwaway vault:
+
+- `/` → `/v/vault` (single replace);
+- note URL, file URL, folder browse URL, search URL, graph URL;
+- Back and Forward restore the file/folder/search views;
+- closing the graph uses `replace`, so Back does not reopen it;
+- direct deep link `/v/vault/note/Inbox.md` reloads correctly;
+- graph renders the 3D radiography canvas (`graph-mode` = “3D radiography”),
+  with the 2D toggle/fallback available;
+- no unexpected console/page errors.
+
+Screenshot: [`screenshots/2026-12-03/graph-3d.png`](screenshots/2026-12-03/graph-3d.png).
+
 ## Selectors
 
 The UI uses `data-testid` attributes for stable browser checks. Final list is
@@ -187,6 +222,9 @@ filled after the first UI implementation; keep it in sync with the components.
 | `file-download` | file download action |
 | `text-preview` | text/JSON preview |
 | `graph-view` | neuron graph view |
+| `graph-mode` | 3D/2D renderer badge |
+| `graph-mode-toggle` | force 3D or 2D |
+| `graph-3d-fallback` | 3D failure notice |
 | `graph-filters` | graph filter toolbar |
 | `graph-counts` | graph counts line |
 | `graph-empty` | graph empty state |

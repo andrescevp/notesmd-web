@@ -143,7 +143,7 @@ describe("graph view integration", () => {
     expect(await screen.findByTestId("graph-view")).toBeInTheDocument();
     expect(await screen.findByTestId("graph-canvas-counts")).toHaveTextContent("2/1");
     expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Back to note view" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close graph view" })).toBeInTheDocument();
 
     await userEvent.click(button);
     expect(screen.queryByTestId("graph-view")).not.toBeInTheDocument();

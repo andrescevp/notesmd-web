@@ -106,6 +106,19 @@ details and the safe retry procedure are in
   Evidence in `docs/testing/screenshots/2026-12-03/`.
 - `cgr` remains blocked by its SQLite executor; see `code-graph.md`.
 
+## URL / 3D phase (2026-12-03)
+
+- URL-driven navigation with React Router: vault/folder/note/file/search/graph
+  routes, deep links, back/forward, canonical root, one replace for missing/
+  unknown vault, graph close replace.
+- 3D radiography graph: lazy `react-force-graph-3d` + `three`, procedural brain
+  shell, neuron sprites/synapses/particles, persisted 3D/2D toggle and
+  error-boundary fallback; WebGL probe releases contexts; per-sprite textures.
+- Tests: 249 Vitest (30 files) + 130 Go; `qa-full` clean.
+- Playwright + SwiftShader: URL history, deep link, 3D canvas, toggle and
+  close/back behavior verified.
+- Evidence: `docs/testing/screenshots/2026-12-03/graph-3d.png`.
+
 ## Checklist
 
 - [x] Step 1: required system tools present (versions above)

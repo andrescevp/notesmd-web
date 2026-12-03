@@ -22,6 +22,13 @@ export function dirname(path: string): string {
   return index === -1 ? "" : path.slice(0, index);
 }
 
+/** Last segment of a slash-separated path, ignoring a trailing slash. */
+export function basename(path: string): string {
+  const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
+  const index = trimmed.lastIndexOf("/");
+  return index === -1 ? trimmed : trimmed.slice(index + 1);
+}
+
 /** Lowercased extension of the last path segment, ignoring fragments. */
 export function fileExtension(path: string): string {
   const last = stripFragment(path).split("/").pop() ?? "";

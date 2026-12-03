@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { useGraph } from "../api/hooks";
 import { errorMessage } from "../lib/format";
-import { filterGraph, graphFolders, graphTags } from "../lib/graph-filter";
+import { type FilteredGraph, filterGraph, graphFolders, graphTags } from "../lib/graph-filter";
 import { isDenseGraph } from "../lib/graph-paint";
+import { useGraphMode } from "../lib/use-graph-mode";
+import { GraphErrorBoundary } from "./GraphErrorBoundary";
+import { ALL, GraphFilterBar } from "./GraphFilterBar";
+import { GraphModeToggle } from "./GraphModeToggle";
 import { GraphNodeList } from "./GraphNodeList";
 import { Button } from "./ui";
 
 // The force engine is a large browser-only dependency, so the canvas (and the
 // library it imports) loads in its own chunk the first time the graph opens.
 const GraphCanvas = lazy(() => import("./GraphCanvas"));
-
-/** Sentinel select value meaning "no folder/tag filter". */
-const ALL = "*";
+const loadGraphCanvas3D = () => import("./GraphCanvas3D");
 
 export interface GraphViewProps {
   vault: string;
@@ -25,16 +27,24 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
 const DARK_CARD =
   "mx-auto my-16 flex w-full max-w-md flex-col items-center gap-2 rounded-lg border border-white/10 bg-[#0b0f16] p-6 text-center";
 
+const FALLBACK_NOTICE =
+  "absolute inset-x-4 top-4 z-10 mx-auto flex max-w-md items-center gap-3 rounded-lg border border-white/10 bg-[#0b0f16]/95 p-3 text-xs text-slate-200";
+
 export function GraphView({ vault, onOpenNote }: GraphViewProps) {
   const graph = useGraph(vault);
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState<string>(ALL);
   const [tag, setTag] = useState<string>(ALL);
   const [orphansOnly, setOrphansOnly] = useState(false);
-  const searchId = useId();
-  const folderId = useId();
-  const tagId = useId();
   const nodeListId = useId();
+  // Device preference: stored 2D wins, otherwise 3D when WebGL is available.
+  const { mode, supported, setMode } = useGraphMode();
+  const threeD = mode === "3d";
+  // React.lazy caches a rejected import for the page lifetime, so a retry gets
+  // a fresh lazy component and can re-fetch a chunk that failed mid-deploy.
+  const [canvas3dAttempt, setCanvas3dAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt is the cache key that re-creates the lazy component
+  const GraphCanvas3D = useMemo(() => lazy(loadGraphCanvas3D), [canvas3dAttempt]);
 
   const nodes = useMemo(() => graph.data?.nodes ?? [], [graph.data]);
   const folders = useMemo(() => graphFolders(nodes), [nodes]);
@@ -93,7 +103,15 @@ export function GraphView({ vault, onOpenNote }: GraphViewProps) {
     setOrphansOnly(false);
   };
 
-  const rootFolders = folders.filter((entry) => entry !== "");
+  // Both canvases share one contract, so the view only picks the engine.
+  const canvasProps = (graph: FilteredGraph) => ({
+    nodes: graph.nodes,
+    links: graph.links,
+    matchedIds,
+    dense: isDenseGraph(graph.counts.nodes, graph.counts.links),
+    describedBy: nodeListId,
+    onOpenNode: onOpenNote,
+  });
 
   const countsLabel = graph.isPending
     ? "Building the vault graph…"
@@ -120,82 +138,27 @@ export function GraphView({ vault, onOpenNote }: GraphViewProps) {
         data-testid="graph-filters"
         className="shrink-0 space-y-2.5 border-b border-border bg-background px-4 py-3 md:px-8"
       >
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-48 flex-1">
-            <label
-              htmlFor={searchId}
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Search graph
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Title, path or #tag"
-              className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={folderId}
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Folder
-            </label>
-            <select
-              id={folderId}
-              value={folderValue}
-              onChange={(event) => setFolder(event.target.value)}
-              className="h-9 min-w-36 rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
-            >
-              <option value={ALL}>All folders</option>
-              {folders.includes("") ? <option value="">/ (root)</option> : null}
-              {rootFolders.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor={tagId} className="mb-1 block text-xs font-medium text-muted-foreground">
-              Tag
-            </label>
-            <select
-              id={tagId}
-              value={tagValue}
-              onChange={(event) => setTag(event.target.value)}
-              className="h-9 min-w-32 rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
-            >
-              <option value={ALL}>All tags</option>
-              {tags.map((entry) => (
-                <option key={entry} value={entry}>
-                  #{entry}
-                </option>
-              ))}
-            </select>
-          </div>
-          <label className="flex h-9 items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={orphansOnly}
-              onChange={(event) => setOrphansOnly(event.target.checked)}
-              className="size-4 rounded border-input accent-primary"
-            />
-            Orphans only
-          </label>
-          <Button size="sm" variant="secondary" onClick={reset} disabled={!filtersActive}>
-            Reset
-          </Button>
-        </div>
+        <GraphFilterBar
+          query={query}
+          onQueryChange={setQuery}
+          folder={folderValue}
+          folders={folders}
+          onFolderChange={setFolder}
+          tag={tagValue}
+          tags={tags}
+          onTagChange={setTag}
+          orphansOnly={orphansOnly}
+          onOrphansOnlyChange={setOrphansOnly}
+          filtersActive={filtersActive}
+          onReset={reset}
+        />
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <p aria-live="polite" data-testid="graph-counts">
             {countsLabel}
           </p>
-          <p>Drag to pan · scroll to zoom · click a node to open its note.</p>
+          <p>{`Drag to ${threeD ? "orbit" : "pan"} · scroll to zoom · click a node to open its note.`}</p>
+          <GraphModeToggle mode={mode} supported={supported} onChange={setMode} />
           <p className="flex items-center gap-2">
             <span aria-hidden="true" className="size-2 rounded-full bg-cyan-400" /> wiki link
             <span aria-hidden="true" className="ml-2 size-2 rounded-full bg-violet-400" /> markdown
@@ -259,14 +222,34 @@ export function GraphView({ vault, onOpenNote }: GraphViewProps) {
               </div>
             }
           >
-            <GraphCanvas
-              nodes={visible.nodes}
-              links={visible.links}
-              matchedIds={matchedIds}
-              dense={isDenseGraph(visible.counts.nodes, visible.counts.links)}
-              describedBy={nodeListId}
-              onOpenNode={onOpenNote}
-            />
+            {threeD ? (
+              <GraphErrorBoundary
+                fallback={(retry) => (
+                  <>
+                    <GraphCanvas {...canvasProps(visible)} />
+                    <div role="alert" data-testid="graph-3d-fallback" className={FALLBACK_NOTICE}>
+                      <p className="flex-1">
+                        The 3D renderer failed. Showing the 2D graph instead.
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setCanvas3dAttempt((attempt) => attempt + 1);
+                          retry();
+                        }}
+                      >
+                        Retry 3D
+                      </Button>
+                    </div>
+                  </>
+                )}
+              >
+                <GraphCanvas3D {...canvasProps(visible)} />
+              </GraphErrorBoundary>
+            ) : (
+              <GraphCanvas {...canvasProps(visible)} />
+            )}
           </Suspense>
         ) : null}
       </div>

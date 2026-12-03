@@ -168,20 +168,25 @@ Selecting a `type: "file"` tree entry opens `FileView`:
 ### 3.5 Graph view
 
 - A **Graph** action in the header/sidebar switches the main pane to `GraphView`.
-- Lazy-loaded `react-force-graph-2d` canvas, dark neuron aesthetic in both
-  themes: dark canvas, glowing soma, synapse edges, directional particles,
-  labels for hovered/selected nodes.
-- Filters: text search (title/path/tags), folder select, tag select, orphan-only
-  toggle, reset; counts; `truncated` notice.
+- Lazy-loaded `react-force-graph-3d` + `three` radiography brain: dark canvas,
+  translucent procedural brain shell (hemispheres + cerebellum + point cloud),
+  glowing neuron sprites sized by degree, synapse links and directional
+  particles. A persisted 3D/2D toggle and an error boundary fall back to the 2D
+  canvas on software/invalid WebGL.
+- Filters: text search (title/path/tags, `#tag`), folder select, tag select,
+  orphan-only toggle, reset; counts; `truncated` notice.
 - Clicking a node opens its note. Matching search nodes are highlighted/dimmed;
-  non-matching nodes remain visible but muted.
-- Empty/loading/error states; a vault must be selected.
+  non-matching nodes remain visible but muted. An accessible, capped node list
+  mirrors the canvas.
+- Empty/loading/error states; a vault must be selected. Reduced motion disables
+  particles, camera tweens and shell rotation.
 
 ## 4. Dependencies
 
-Frontend: `mermaid`, `react-force-graph-2d`, `@uiw/react-md-editor`, `mammoth`,
+Frontend: `mermaid`, `react-force-graph-3d`, `three`, `@uiw/react-md-editor`, `mammoth`,
 `dompurify`, `read-excel-file`, `papaparse` (all lazy where possible). Backend:
-stdlib only; no YAML dependency (simple frontmatter tag parser).
+stdlib only; no YAML dependency (simple frontmatter tag parser). The 2D
+`react-force-graph-2d` canvas remains as the fallback renderer.
 
 ## 5. Acceptance criteria
 
