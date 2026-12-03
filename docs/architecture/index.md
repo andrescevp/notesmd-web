@@ -110,10 +110,11 @@ registry and the default vault takes two execs. Errors use one envelope,
 | Vault service | `web/internal/vault` | registry guard, confinement, tree/file/note reads, note write, graph scan and wiki resolve |
 | HTTP layer | `web/internal/httpapi` | routing, guards, DTOs, raw file streaming, update/graph, SPA + 503 |
 | Embedded UI | `web/embed.go`, `web/ui` | `//go:embed all:ui/dist`; React 19 + Vite + Tailwind 4 + TanStack Query v5 |
+| URL layer | `web/ui/src/lib/routes.ts`, `use-route-navigation.ts` | canonical routes, encoding, back/forward, redirects |
 | Markdown UI | `web/ui/src/components/Markdown*` | GFM, Mermaid, wiki/relative links, image/video/audio, highlight |
 | File UI | `web/ui/src/components/FileView*` | PDF/HTML/DOCX/XLSX/CSV/text/media previews and download fallback |
 | Editor UI | `web/ui/src/components/NoteEditor` | lazy `@uiw/react-md-editor`, 2 MiB, atomic PUT |
-| Graph UI | `web/ui/src/components/Graph*` | lazy force graph, filters/search, neuron canvas, accessible node list |
+| Graph UI | `web/ui/src/components/Graph*`, `lib/brain-scene.ts` | 3D radiography brain (lazy Three.js), filters/search, accessible node list, 2D fallback |
 
 Test seams:
 
@@ -236,6 +237,19 @@ architecture view of the same boundaries.
   --page --page-size`; older binaries are unsupported until proven otherwise, and `/api/health`
   reports the detected CLI version so skew is diagnosable.
 
+## 7.1 URL model
+
+- React Router 7 drives one `AppShell`; `lib/routes.ts` owns parsing/building.
+- Routes: `/v/:vault`, `/v/:vault/browse/<path>`, `/note/<path>`, `/file/<path>`,
+  `/search?q=&page=`, `/graph`.
+- Path segments are percent-encoded and decoded once; the URL is the single
+  source of truth (no duplicate navigation state).
+- `/` and unknown vaults do one `replace` to the default vault, preserving
+  note/file/search sub-routes. Root is canonical as `/v/:vault`; graph close
+  restores the covered view with `replace`; identical navigation is a no-op.
+- The Go SPA fallback serves `index.html` for `/v/...`, so deep links work behind
+  nginx and Vite.
+
 ## 8. Upstream sync model
 
 - Upstream files are byte-for-byte pristine; the fork adds `web/` plus additive tooling/docs.
@@ -258,11 +272,17 @@ snapshot of the evidence, not a plan.
   endpoints from §3 exist. `gofmt`, `go vet`, `go test ./...` (including the real-CLI
   integration test) and `staticcheck ./...` pass.
 - **UI:** React 19 + Vite 8 + Tailwind 4 + TanStack Query v5 under `web/ui`; `pnpm run qa`
-  passes (Biome, `tsc -b`, **167 Vitest tests**) and `pnpm run build` emits `web/ui/dist`.
+  passes (Biome, `tsc -b`, **249 Vitest tests**) and `pnpm run build` emits `web/ui/dist`.
   Mermaid, the editor, the force graph and document converters are lazy chunks.
 - **Rich previews:** Mermaid, wiki/relative links, image/video/audio embeds, PDF/HTML/DOCX/
   XLSX/CSV/TXT viewers, search highlighting, direct Markdown editing and the neuron graph
   (filters/search/accessible node list) are implemented per `web-rich-preview.md`.
+- **URL navigation:** every view is addressable (`/v/:vault/...`), deep links and
+  browser back/forward restore folder/note/file/search/graph; the root/unknown-vault
+  redirect is one `replace`.
+- **3D graph:** lazy `react-force-graph-3d` radiography brain (procedural shell, neuron
+  sprites, synapse links/particles) with a persisted 3D/2D toggle, error-boundary fallback,
+  filters/search/#tag, accessible node list and reduced-motion support.
 - **Binary:** `make -C web build` produces `web/bin/notesmd-web` with the UI embedded;
   `--help` prints usage and the server starts on `127.0.0.1:8787`.
 - **Live API smoke:** health, vaults, tree (notes/files), note, raw file/range, search,
@@ -304,8 +324,9 @@ Open questions:
    documented convention.
 7. **Legacy binary documents.** `.doc`/`.xls` are download-only; OOXML
    (`.docx`/`.xlsx`) is the supported conversion path.
-8. **Graph state.** Folder/tag/search filters are in-memory only; deep-linking
-   or persisting the graph view would need URL state.
+8. **Graph state.** Folder/tag/search filters are URL-addressable at the graph route;
+   individual filter values remain in-memory (deep-linking a filter would need query
+   parameters).
 9. **Spreadsheet fidelity.** `read-excel-file` renders values, not formulas,
    charts or formatting; unsupported sheets fall back to download.
 

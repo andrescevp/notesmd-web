@@ -4,27 +4,21 @@ import {
   useIsFetching,
   useQueryClient,
 } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useState } from "react";
-import { type SearchCall, useDailyNote, useHealth, useVaults } from "./api/hooks";
-import type { TreeEntry } from "./api/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { useDailyNote, useHealth, useVaults } from "./api/hooks";
 import { CreateNoteDialog } from "./components/CreateNoteDialog";
-import { EmptyMain } from "./components/EmptyMain";
-import { FileView } from "./components/FileView";
+import type { EmptyMainStatus } from "./components/EmptyMain";
 import { Header } from "./components/Header";
-import { NoteView } from "./components/NoteView";
+import { MainPane } from "./components/MainPane";
 import { NoticeBar } from "./components/NoticeBar";
 import { SearchBar } from "./components/SearchBar";
-import { SearchResults } from "./components/SearchResults";
 import { Sidebar } from "./components/Sidebar";
-import { LoadingState } from "./components/StateMessage";
 import { TreePanel } from "./components/TreePanel";
+import { parseRoute, routeUrl } from "./lib/routes";
 import { useTheme } from "./lib/theme";
+import { useRouteNavigation } from "./lib/use-route-navigation";
 import { canWrite, type WriteState } from "./lib/write-state";
-
-// The graph view owns the force engine chunk, so it never ships with the note.
-const GraphView = lazy(() => import("./components/GraphView"));
-
-type MainView = "note" | "graph";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -38,28 +32,58 @@ export function createQueryClient(): QueryClient {
   });
 }
 
+/** The vault list decides whether a URL vault is real and which one is default. */
+function resolveVault(
+  routeVault: string | null,
+  vaults: { name: string }[] | undefined,
+  defaultName: string | undefined,
+): { vault: string | null; known: boolean } {
+  const list = vaults ?? [];
+  const known = routeVault !== null && list.some((entry) => entry.name === routeVault);
+  const fallback = list.find((entry) => entry.name === defaultName)?.name ?? list[0]?.name ?? null;
+  return { vault: known ? routeVault : fallback, known };
+}
+
 export function AppShell() {
-  const [selectedVault, setSelectedVault] = useState<string | null>(null);
-  const [path, setPath] = useState("");
-  const [notePath, setNotePath] = useState<string | null>(null);
-  const [fileEntry, setFileEntry] = useState<TreeEntry | null>(null);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState<SearchCall | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const route = useMemo(
+    () => parseRoute(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [view, setView] = useState<MainView>("note");
 
   const { theme, toggleTheme } = useTheme();
   const health = useHealth();
   const vaults = useVaults();
-
   const vaultList = vaults.data?.vaults ?? [];
-  const vault =
-    selectedVault && vaultList.some((entry) => entry.name === selectedVault)
-      ? selectedVault
-      : vaults.data?.default || vaultList[0]?.name || null;
+  const { vault, known: vaultKnown } = resolveVault(
+    route.vault,
+    vaults.data?.vaults,
+    vaults.data?.default,
+  );
+  const defaultVault =
+    vaultList.find((entry) => entry.name === vaults.data?.default)?.name ??
+    vaultList[0]?.name ??
+    null;
 
+  // One replace, never a push: the back button keeps the user's real history
+  // instead of stepping through redirects. A known vault deep link keeps its
+  // note/file/search sub-route.
+  useEffect(() => {
+    if (!vaults.data || vaultKnown || !defaultVault) {
+      return;
+    }
+    navigate(routeUrl(route, defaultVault), { replace: true });
+  }, [defaultVault, navigate, route, vaultKnown, vaults.data]);
+
+  const navigation = useRouteNavigation(route, vault, () => {
+    setSidebarOpen(false);
+    setNotice(null);
+  });
   const daily = useDailyNote(vault);
   const fetching = useIsFetching();
   const queryClient = useQueryClient();
@@ -72,63 +96,6 @@ export function AppShell() {
         ? "enabled"
         : "disabled";
   const writeEnabled = canWrite(writeState);
-
-  const selectVault = (name: string) => {
-    setSelectedVault(name);
-    setPath("");
-    setNotePath(null);
-    setFileEntry(null);
-    setSearch(null);
-    setSearchInput("");
-    setNotice(null);
-    setView("note");
-  };
-
-  const navigate = (next: string) => {
-    setPath(next);
-    setSidebarOpen(false);
-  };
-
-  const openNote = (next: string) => {
-    setNotePath(next);
-    setFileEntry(null);
-    setSearch(null);
-    setSidebarOpen(false);
-    setNotice(null);
-    setView("note");
-  };
-
-  const openFileEntry = (entry: TreeEntry) => {
-    setFileEntry(entry);
-    setNotePath(null);
-    setSearch(null);
-    setSidebarOpen(false);
-    setNotice(null);
-    setView("note");
-  };
-
-  /** Markdown links only carry a path; build the tree entry the viewer needs. */
-  const openFilePath = (next: string) => {
-    const name = next.split("/").pop() || next;
-    openFileEntry({ name, path: next, type: "file" });
-  };
-
-  const submitSearch = () => {
-    const query = searchInput.trim();
-    if (!query) {
-      setSearch(null);
-      return;
-    }
-    setSearch({ query, page: 1 });
-    setNotePath(null);
-    setFileEntry(null);
-    setView("note");
-  };
-
-  const clearSearch = () => {
-    setSearch(null);
-    setSearchInput("");
-  };
 
   const closeDialog = useCallback(() => setDialogOpen(false), []);
 
@@ -144,7 +111,7 @@ export function AppShell() {
     void queryClient.invalidateQueries();
   };
 
-  const emptyStatus =
+  const emptyStatus: EmptyMainStatus =
     vaults.isPending || health.isPending
       ? "loading"
       : vaults.isError
@@ -167,8 +134,8 @@ export function AppShell() {
         writeState={writeState}
         theme={theme}
         refreshing={fetching > 0}
-        graphActive={view === "graph"}
-        onToggleGraph={() => setView((current) => (current === "graph" ? "note" : "graph"))}
+        graphActive={route.kind === "graph"}
+        onToggleGraph={navigation.toggleGraph}
         onToggleTheme={toggleTheme}
         onRefresh={refresh}
         onOpenSidebar={() => setSidebarOpen(true)}
@@ -181,7 +148,7 @@ export function AppShell() {
           vaultsLoading={vaults.isPending}
           vaultsError={vaults.error}
           onRetryVaults={() => void vaults.refetch()}
-          onSelectVault={selectVault}
+          onSelectVault={navigation.selectVault}
           writeState={writeState}
           onNewNote={() => setDialogOpen(true)}
           onDailyNote={writeDailyNote}
@@ -192,24 +159,24 @@ export function AppShell() {
         >
           <TreePanel
             vault={vault}
-            path={path}
-            activeNote={notePath}
-            activeFile={fileEntry?.path ?? null}
-            onNavigate={navigate}
-            onOpenNote={openNote}
-            onOpenFile={openFileEntry}
+            path={navigation.currentFolder}
+            activeNote={route.kind === "note" ? route.path : null}
+            activeFile={route.kind === "file" ? route.path : null}
+            onNavigate={navigation.navigateFolder}
+            onOpenNote={navigation.openNote}
+            onOpenFile={navigation.openFileEntry}
           />
         </Sidebar>
 
         <main id="main-content" className="flex min-w-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-border px-4 py-3 md:px-8">
             <SearchBar
-              value={searchInput}
-              active={search !== null}
+              value={navigation.searchInput}
+              active={route.kind === "search"}
               disabled={vault === null}
-              onChange={setSearchInput}
-              onSubmit={submitSearch}
-              onClear={clearSearch}
+              onChange={navigation.setSearchInput}
+              onSubmit={navigation.submitSearch}
+              onClear={navigation.clearSearch}
             />
           </div>
 
@@ -217,47 +184,23 @@ export function AppShell() {
 
           <div
             className={
-              view === "graph" ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"
+              route.kind === "graph"
+                ? "min-h-0 flex-1 overflow-hidden"
+                : "min-h-0 flex-1 overflow-y-auto"
             }
           >
-            {view === "graph" && vault ? (
-              <Suspense
-                fallback={
-                  <div className="p-6">
-                    <LoadingState label="Loading graph view" />
-                  </div>
-                }
-              >
-                <GraphView vault={vault} onOpenNote={openNote} />
-              </Suspense>
-            ) : search && vault ? (
-              <SearchResults
-                vault={vault}
-                call={search}
-                onPageChange={(page) =>
-                  setSearch((current) => (current ? { ...current, page } : current))
-                }
-                onOpenNote={openNote}
-              />
-            ) : fileEntry && vault ? (
-              <FileView vault={vault} entry={fileEntry} />
-            ) : notePath && vault ? (
-              <NoteView
-                key={notePath}
-                vault={vault}
-                path={notePath}
-                writeEnabled={writeEnabled}
-                onOpenNote={openNote}
-                onOpenFile={openFilePath}
-                onSaved={(saved) => setNotice(`Saved “${saved}”.`)}
-              />
-            ) : (
-              <EmptyMain
-                status={emptyStatus}
-                error={vaults.error}
-                onRetry={() => void vaults.refetch()}
-              />
-            )}
+            <MainPane
+              vault={vault}
+              route={route}
+              writeEnabled={writeEnabled}
+              emptyStatus={emptyStatus}
+              vaultsError={vaults.error}
+              onOpenNote={navigation.openNote}
+              onOpenFile={navigation.openFile}
+              onPageChange={navigation.changePage}
+              onRetryVaults={() => void vaults.refetch()}
+              onSaved={(saved) => setNotice(`Saved “${saved}”.`)}
+            />
           </div>
         </main>
       </div>
@@ -281,7 +224,9 @@ export function App() {
   const [queryClient] = useState(createQueryClient);
   return (
     <QueryClientProvider client={queryClient}>
-      <AppShell />
+      <BrowserRouter>
+        <AppShell />
+      </BrowserRouter>
     </QueryClientProvider>
   );
 }

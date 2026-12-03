@@ -6,6 +6,7 @@ import ForceGraph2D, {
 } from "react-force-graph-2d";
 import type { GraphLink, GraphNode } from "../api/types";
 import { nodeDegree } from "../lib/graph-filter";
+import { usePrefersReducedMotion } from "../lib/graph-hooks";
 import {
   copyGraphData,
   linkColor,
@@ -40,28 +41,6 @@ const RESIZE_REFIT_DELTA = 48;
 interface Size {
   width: number;
   height: number;
-}
-
-/** The library redraws continuously while particles move; honour the OS. */
-function usePrefersReducedMotion(): boolean {
-  const matches = () =>
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const [reduced, setReduced] = useState(matches);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-
-  return reduced;
 }
 
 export function GraphCanvas({

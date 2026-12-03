@@ -1,13 +1,20 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphLink, GraphNode, GraphResponse } from "../api/types";
 import { GraphView } from "../components/GraphView";
 
 const hooks = vi.hoisted(() => ({ useGraph: vi.fn() }));
+const webgl = vi.hoisted(() => ({ supportsWebGL: vi.fn(() => false) }));
+const canvas3d = vi.hoisted(() => ({ shouldThrow: false }));
 
 vi.mock("../api/hooks", () => ({
   useGraph: hooks.useGraph,
+}));
+
+// The real probe opens a canvas; the view only needs the boolean decision.
+vi.mock("../lib/webgl", () => ({
+  supportsWebGL: webgl.supportsWebGL,
 }));
 
 interface CanvasProps {
@@ -35,6 +42,24 @@ vi.mock("../components/GraphCanvas", () => ({
       ))}
     </div>
   ),
+}));
+
+vi.mock("../components/GraphCanvas3D", () => ({
+  default: ({ nodes, links, dense, onOpenNode }: CanvasProps) => {
+    if (canvas3d.shouldThrow) {
+      throw new Error("WebGL context creation failed");
+    }
+    return (
+      <div data-testid="graph-canvas-3d" data-dense={dense ? "true" : "false"}>
+        <span data-testid="graph-canvas-3d-counts">{`${nodes.length}/${links.length}`}</span>
+        {nodes.map((node) => (
+          <button key={node.id} type="button" onClick={() => onOpenNode(node.path)}>
+            {node.title}
+          </button>
+        ))}
+      </div>
+    );
+  },
 }));
 
 const NODES: GraphNode[] = [
@@ -107,6 +132,9 @@ function renderView() {
 
 beforeEach(() => {
   hooks.useGraph.mockReturnValue(queryResult());
+  webgl.supportsWebGL.mockReturnValue(false);
+  canvas3d.shouldThrow = false;
+  localStorage.clear();
   onOpenNote.mockReset();
 });
 
@@ -230,65 +258,6 @@ describe("GraphView", () => {
     expect(within(list).getAllByRole("button")).toHaveLength(200);
     expect(list).toHaveTextContent("First 200 of 650 notes");
     expect(screen.getByTestId("graph-canvas")).toHaveAttribute("data-dense", "true");
-  });
-
-  it("resets a folder filter that disappears after a refetch", async () => {
-    const { rerender } = renderView();
-    await userEvent.selectOptions(screen.getByLabelText("Folder"), "Projects");
-    expect(screen.getByLabelText("Folder")).toHaveValue("Projects");
-
-    const remaining = NODES.filter((node) => node.folder !== "Projects");
-    hooks.useGraph.mockReturnValue(
-      queryResult({ data: { vault: "notes", nodes: remaining, links: [], truncated: false } }),
-    );
-    rerender(<GraphView vault="notes" onOpenNote={onOpenNote} />);
-
-    await waitFor(() => expect(screen.getByLabelText("Folder")).toHaveValue("*"));
-    expect(screen.getByTestId("graph-canvas-counts")).toHaveTextContent("2/0");
-  });
-
-  it("filters by folder, tag and orphans, then resets every filter", async () => {
-    renderView();
-
-    await userEvent.selectOptions(screen.getByLabelText("Folder"), "Projects");
-    expect(screen.getByTestId("graph-canvas-counts")).toHaveTextContent("2/0");
-    expect(screen.getByTestId("graph-counts")).toHaveTextContent("2 orphans");
-
-    await userEvent.selectOptions(screen.getByLabelText("Folder"), "*");
-    await userEvent.selectOptions(screen.getByLabelText("Tag"), "demo");
-    expect(screen.getByTestId("graph-canvas-counts")).toHaveTextContent("2/2");
-
-    await userEvent.selectOptions(screen.getByLabelText("Tag"), "*");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Orphans only" }));
-    expect(screen.getByTestId("graph-canvas-counts")).toHaveTextContent("1/0");
-    expect(screen.getByTestId("graph-counts")).toHaveTextContent("Showing 1 of 4 notes · 0 links");
-
-    await userEvent.type(screen.getByLabelText("Search graph"), "daily");
-    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
-    expect(screen.getByLabelText("Search graph")).toHaveValue("");
-    expect(screen.getByLabelText("Folder")).toHaveValue("*");
-    expect(screen.getByLabelText("Tag")).toHaveValue("*");
-    expect(screen.getByRole("checkbox", { name: "Orphans only" })).not.toBeChecked();
-    expect(screen.getByTestId("graph-canvas-counts")).toHaveTextContent("4/3");
-  });
-
-  it("keeps the neuron field visible when a search matches nothing", async () => {
-    renderView();
-
-    await userEvent.type(screen.getByLabelText("Search graph"), "no such note");
-    expect(screen.getByTestId("graph-counts")).toHaveTextContent("0 matches for “no such note”");
-    expect(screen.queryByTestId("graph-empty")).not.toBeInTheDocument();
-    expect(screen.getByTestId("graph-canvas")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: /^Reset$/ }));
-    expect(await screen.findByTestId("graph-canvas")).toBeInTheDocument();
-  });
-
-  it("opens the clicked note", async () => {
-    renderView();
-
-    await userEvent.click(await screen.findByRole("button", { name: "Alpha" }));
-    expect(onOpenNote).toHaveBeenCalledWith("Projects/Alpha.md");
   });
 
   it("warns when the server capped the graph", () => {

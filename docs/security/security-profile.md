@@ -13,10 +13,11 @@ source ranges to the LAN and Tailscale, and proxies to `127.0.0.1:8787`.
 
 The binary reads vault trees and notes, streams any confined vault file for
 preview, updates existing Markdown notes atomically, builds a bounded link graph,
-and executes `notesmd-cli` for search, create and daily notes. The exposed
-instance has **writes enabled** by explicit operator decision (`--allow-write`)
-and **no authentication**; the nginx ACL, TLS and the loopback bind are the
-security boundary.
+and executes `notesmd-cli` for search, create and daily notes. The React UI is
+URL-driven (React Router) and renders the graph with a lazy Three.js canvas and
+a 2D fallback. The exposed instance has **writes enabled** by explicit operator
+decision (`--allow-write`) and **no authentication**; the nginx ACL, TLS and the
+loopback bind are the security boundary.
 
 In scope: the nginx TLS reverse proxy and ACL, the Go server, the React UI, the
 exec boundary to `notesmd-cli`, the vault filesystem boundary, and the
@@ -57,7 +58,9 @@ system, and public-internet exposure (LAN/Tailscale only).
 | Tampering | Cross-site POST to create notes | Writes require `X-NotesMD-Web: 1` + JSON content type; `Origin` must be loopback or exactly trusted; writes enabled only by explicit `--allow-write` |
 | Repudiation | No audit trail | Structured request logs (method, path, status); no note content in logs |
 | Information disclosure | Path traversal, symlink escape, DNS rebinding | `EvalSymlinks` + `filepath.Rel` confinement; symlinks/dot segments refused; Host allowlist; file types served with explicit content type |
-| Denial of service | Huge note/vault/search, slow CLI, giant graph | 2 MiB note/edit cap, 96 KiB create/daily, 1 MiB CLI output, 500-entry tree, 2000 nodes/5000 links graph, 10 s CLI timeout, 100-result search |
+| Denial of service | Huge note/vault/search, slow CLI, giant graph, GPU-heavy 3D | 2 MiB note/edit cap, 96 KiB create/daily, 1 MiB CLI output, 500-entry tree, 2000 nodes/5000 links graph, 10 s CLI timeout, 100-result search, 3D lazy/dense budget + 2D fallback |
+| URL handling | Hand-edited deep links, redirects, encoded segments | Pure parser/builders, single decode, one `replace` for missing/unknown vault, no external redirect target, page clamp |
+| 3D renderer | WebGL/Three.js chunk, GPU/memory exhaustion | Lazy chunk, 2000-node cap, dense mode, reduced motion, error boundary + 2D fallback; no external assets |
 | Elevation of privilege | Command injection via note name/content | No shell; `exec.CommandContext` with argument arrays; `--` separator; CLI validates paths; edits use confined atomic writes |
 | XSS | Markdown raw HTML, malicious HTML/SVG/XML, DOCX/XLSX conversion | `react-markdown` without raw HTML; editor preview skips raw HTML; HTML/XHTML/XML/SVG file responses get CSP `sandbox` + sandboxed iframe; DOMPurify on client conversion; no `dangerouslySetInnerHTML` for user text |
 | Malicious document parsing | Huge/complex DOCX/XLSX/CSV in the tab | Lazy parsers, 50 MiB conversion guard, row/column caps, DOMPurify; unsupported/failed files fall back to download |
@@ -94,6 +97,12 @@ system, and public-internet exposure (LAN/Tailscale only).
   context-aware and skip unreadable directories.
 - **SR-13** Client-side document conversion is lazy, guarded at 50 MiB, capped in
   rows/columns, and sanitized with DOMPurify; unsupported files use download.
+- **SR-14** Navigation is URL-driven with a pure parser/builder, single decode,
+  canonical root, one `replace` for missing/unknown vault and no external
+  redirect target; identical navigation is a no-op.
+- **SR-15** The 3D graph is lazy, capped and dense-budgeted, with a persisted
+  2D toggle and an error-boundary fallback; it loads no external assets and
+  disables HTML tooltips.
 
 ## 6. Verification
 
@@ -108,6 +117,10 @@ system, and public-internet exposure (LAN/Tailscale only).
   cleaned; 2 MiB accepted / +1 rejected; missing/non-`.md`/symlink paths refused.
 - Graph checks: 2000/5000 caps, `truncated`, unresolved links dropped, code
   fences ignored, unreadable directories skipped.
+- URL/3D checks: deep-link reload, back/forward across note/file/folder/search/
+  graph, root/unknown-vault `replace`, graph close does not reopen on Back;
+  3D renders under WebGL and falls back to 2D with WebGL disabled or a forced
+  toggle.
 - Reverse-proxy checks: `curl --cacert <ca> https://<host>:8092/api/health`,
   a trusted `Origin` POST (expects 404 for a missing vault, not 403), an
   untrusted `Origin` (403), and a source outside the nginx ACL (connection is
@@ -143,5 +156,11 @@ system, and public-internet exposure (LAN/Tailscale only).
   complete graph when capped.
 - **Larger edit surface.** Editing accepts 2 MiB and writes directly; the atomic
   write, byte-preservation and 2 MiB boundary are tested as security controls.
+- **3D graph trust.** Three.js and the force engine are local, lazy chunks; no
+  external assets or textures are fetched. A WebGL crash is contained by the
+  error boundary/2D fallback, but software rendering can be slow on the Jetson.
+- **URL model.** Hand-edited or malformed URLs are parsed defensively; unknown
+  routes render the browse root without rewriting (documented). Path segments
+  are not allowed to escape the vault by the backend even if a URL is crafted.
 - **No rate limiting.** Timeouts, body caps and the ACL bound abuse; a
   rate-limit layer is a follow-up if the exposure grows.

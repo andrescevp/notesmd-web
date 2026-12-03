@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  basename,
   dirname,
   fileExtension,
   hasFileExtension,
@@ -17,6 +18,17 @@ describe("dirname", () => {
 
   it("returns an empty folder for a root path", () => {
     expect(dirname("Inbox.md")).toBe("");
+  });
+});
+
+describe("basename", () => {
+  it("returns the last segment of a nested path", () => {
+    expect(basename("Projects/Sub/Note.md")).toBe("Note.md");
+    expect(basename("Inbox.md")).toBe("Inbox.md");
+  });
+
+  it("ignores a trailing slash", () => {
+    expect(basename("Projects/Sub/")).toBe("Sub");
   });
 });
 
